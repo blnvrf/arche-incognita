@@ -116,9 +116,9 @@ button:disabled { opacity: .4; cursor: default; }
 .nodes { isolation: isolate; }
 .ring, .radial-guide, .edge, .edge-hit { vector-effect: non-scaling-stroke; }
 #map-artwork { opacity: .112; }
-.glow-center { stop-color: color-mix(in srgb, var(--map-color) 19%, #030303); }
-.glow-mid { stop-color: color-mix(in srgb, var(--map-color) 12%, #010101); }
-.glow-edge { stop-color: color-mix(in srgb, var(--map-color) 6%, #010101); }
+.glow-center { stop-color: #242424; }
+.glow-mid { stop-color: #161616; }
+.glow-edge { stop-color: #0b0b0b; }
 #compass-gradient stop { stop-color: var(--map-stroke); }
 .radial-guide { stroke: url(#compass-gradient); stroke-width: .5; }
 .ring { fill: none; stroke: var(--map-color); stroke-opacity: .2; stroke-width: .55; stroke-dasharray: 14 7; }
