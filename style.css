@@ -81,10 +81,10 @@ button:disabled { opacity: .4; cursor: default; }
 #lines, .nodes { position: absolute; width: 100%; height: 100%; inset: 0; pointer-events: none; overflow: visible; }
 .nodes { isolation: isolate; }
 .ring, .radial-guide, .edge, .edge-hit { vector-effect: non-scaling-stroke; }
-#map-artwork { opacity: .055; }
-.glow-center { stop-color: #070503; stop-opacity: .86; }
-.glow-mid { stop-color: #030201; stop-opacity: .92; }
-.glow-edge { stop-color: #000; stop-opacity: 1; }
+#map-artwork { opacity: .42; }
+.glow-center { stop-color: #1a140c; stop-opacity: .34; }
+.glow-mid { stop-color: #100c08; stop-opacity: .48; }
+.glow-edge { stop-color: #080604; stop-opacity: .66; }
 #compass-gradient stop { stop-color: var(--map-stroke); }
 .radial-guide { stroke: url(#compass-gradient); stroke-width: .5; }
 .ring { fill: none; stroke: var(--map-color); stroke-opacity: .2; stroke-width: .55; stroke-dasharray: 14 7; }
@@ -268,7 +268,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .map:not([data-view="tree"]) .viewport { cursor: default; touch-action: auto; }
 .map:not([data-view="tree"]) :is(.nodes, #radial-guides, #graph-lines, #connection-preview, #map-artwork, #glow-ellipse) { display: none; }
 .map:is([data-view="minor"], [data-view="tap"]) .viewport {
-  --board-tint: rgba(0, 0, 0, .62);
+  --board-tint: rgba(12, 9, 6, .4);
   background: linear-gradient(var(--board-tint), var(--board-tint)), var(--board-art) var(--board-art-position, center) / cover no-repeat #000;
 }
 .map[data-view="minor"] .viewport { --board-art: url("minor-artwork.webp"); --board-art-position: center top; }
