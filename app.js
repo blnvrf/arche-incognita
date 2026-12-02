@@ -30,7 +30,7 @@ const DATE_PRESETS = [
   ["this-month", "This month"],
   ["this-year", "This year"]
 ];
-const SHORT_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const connectionPreview = $("#connection-preview");
 const linearToggle = $("#toggle-linear");
 const LINEAR_KEY = "orbit.linear-view";
@@ -2492,16 +2492,36 @@ function drawDatePanel() {
     const value = eventDate(date);
     const chosen = !!concrete && (value === concrete.from || value === concrete.to);
     const day = button(String(date.getDate()), "date-day", () => chooseDate(value, date));
+    day.dataset.date = value;
     day.setAttribute("aria-label", dateLabel.format(date));
     day.setAttribute("aria-pressed", String(chosen));
     const inside = !!concrete && value > concrete.from && (concrete.to ? value < concrete.to : value <= today);
     day.classList.toggle("inside-range", inside);
     day.classList.toggle("outside-month", date.getMonth() !== datePanelMonth.getMonth());
+    day.addEventListener("pointerenter", () => previewSpan(value));
     days.push(day);
   }
   grid.replaceChildren(...days);
+  grid.addEventListener("pointerleave", () => {
+    const open = graphRanges.get(workspace.activeGraphId);
+    if (!datePickingEnd || !open?.open || !open.from) return;
+    for (const day of grid.querySelectorAll(".date-day")) {
+      day.classList.toggle("inside-range", day.dataset.date > open.from && day.dataset.date <= today);
+    }
+  });
   calendar.append(navigation, grid);
   datePanel.replaceChildren(presets, element("span", "map-divider"), calendar);
+}
+
+function previewSpan(value) {
+  if (!datePickingEnd) return;
+  const spec = graphRanges.get(workspace.activeGraphId);
+  if (!spec?.open || !spec.from) return;
+  const [from, to] = spec.from < value ? [spec.from, value] : [value, spec.from];
+  for (const day of datePanel.querySelectorAll(".date-day")) {
+    const at = day.dataset.date;
+    day.classList.toggle("inside-range", at > from && at < to);
+  }
 }
 
 function chooseDate(value, date) {

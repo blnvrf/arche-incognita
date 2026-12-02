@@ -495,7 +495,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .date-grid .weekday { color: #8a8580; text-align: center; font-size: 10px; padding-block: 3px; }
 .date-day { border: 0; border-radius: 6px; min-height: 26px; background: none; color: #fff; font-size: 11px; }
 .date-day.outside-month { opacity: .35; }
-.date-day.inside-range { color: var(--accent); }
+.date-day.inside-range { color: var(--accent); opacity: 1; }
 .date-day:hover, .date-day:focus-visible, .date-day[aria-pressed="true"] { color: var(--accent); }
 
 
