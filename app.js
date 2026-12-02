@@ -39,6 +39,7 @@ const ROW_GAP = 84;
 const layer = $("#nodes");
 const lines = $("#graph-lines");
 const artwork = $("#map-artwork");
+const mapOval = $("#map-oval-shape");
 const glow = $("#glow-ellipse");
 const compass = $("#radial-guides");
 const compassGradient = $("#compass-gradient");
@@ -832,13 +833,27 @@ function edgeCurve(a, b) {
   };
 }
 
-function drawRing(radius, className, opacity = 1) {
-  const points = Array.from({ length: 80 }, (_, index) => {
+function ringPoints(radius) {
+  return Array.from({ length: 80 }, (_, index) => {
     const angle = index * TAU / 80;
-    const p = projectRing({ x: radius * Math.cos(angle), y: radius * Math.sin(angle) });
-    return `${p.x},${p.y}`;
-  }).join(" ");
+    return projectRing({ x: radius * Math.cos(angle), y: radius * Math.sin(angle) });
+  });
+}
+
+function drawRing(radius, className, opacity = 1) {
+  const points = ringPoints(radius).map((point) => `${point.x},${point.y}`).join(" ");
   return svg("polygon", { class: className, points, opacity });
+}
+
+function placeArtwork(cx, cy, rx, ry) {
+  mapOval.setAttribute("cx", cx);
+  mapOval.setAttribute("cy", cy);
+  mapOval.setAttribute("rx", rx);
+  mapOval.setAttribute("ry", ry);
+  artwork.setAttribute("x", cx - rx);
+  artwork.setAttribute("y", cy - ry);
+  artwork.setAttribute("width", rx * 2);
+  artwork.setAttribute("height", ry * 2);
 }
 
 function drawBackground() {
@@ -856,10 +871,7 @@ function drawBackground() {
   glow.setAttribute("rx", rx);
   glow.setAttribute("ry", ry);
   compassGradient.setAttribute("gradientTransform", `translate(${origin.x} ${cy}) scale(${rx} ${ry})`);
-  artwork.setAttribute("x", origin.x - rx);
-  artwork.setAttribute("y", cy - ry);
-  artwork.setAttribute("width", rx * 2);
-  artwork.setAttribute("height", ry * 2);
+  placeArtwork(origin.x, cy, rx, ry);
 }
 
 function radialGuides(radius) {

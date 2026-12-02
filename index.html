@@ -43,12 +43,15 @@
               <stop offset=".48" stop-color="#fff" stop-opacity=".75"/>
               <stop offset="1" stop-color="#fff" stop-opacity="0"/>
             </radialGradient>
+            <clipPath id="map-oval" clipPathUnits="userSpaceOnUse">
+              <ellipse id="map-oval-shape"/>
+            </clipPath>
             <clipPath id="card-outline" clipPathUnits="objectBoundingBox">
               <path d="M .049 0 H .951 Q .983 0 .984 .09 L .998 .91 Q 1 1 .966 1 H .034 Q 0 1 .002 .91 L .016 .09 Q .017 0 .049 0 Z"/>
             </clipPath>
           </defs>
           <g aria-hidden="true">
-            <image id="map-artwork" href="map-artwork.webp" preserveAspectRatio="none"/>
+            <image id="map-artwork" href="map-artwork.webp" preserveAspectRatio="none" clip-path="url(#map-oval)"/>
             <ellipse id="glow-ellipse" fill="url(#map-glow)"/>
           </g>
           <g id="radial-guides" aria-hidden="true"></g>
