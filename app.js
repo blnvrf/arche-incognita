@@ -229,7 +229,7 @@ let workspace = loadWorkspace();
 const activeMonth = () => workspace.graphs.find(({ id }) => id === workspace.activeGraphId);
 const graphRanges = new Map();
 let dateRange = null;
-const readOnlyTree = () => !!dateRange;
+const readOnlyTree = () => false;
 let graph = displayedGraph();
 let anchor = mapAnchor();
 let selectedEdge = null;
@@ -273,20 +273,7 @@ function mapAnchor() {
 }
 
 function displayedGraph() {
-  const tree = activeMonth().tree;
-  if (!dateRange) return tree;
-  const nodes = tree.nodes.filter((node) => node.createdAt < dateRange.end).map((node) => {
-    const history = (node.completions ?? []).filter(({ at }) => at < dateRange.end);
-    return {
-      ...node, collapsed: false, mapVisibility: undefined,
-      complete: history.at(-1)?.complete ?? false,
-      undatedCompletion: !history.length && node.complete && !node.completions?.length,
-      completionCount: history.filter(({ complete }) => complete).length
-    };
-  });
-  const ids = new Set([ROOT, ...nodes.map((node) => node.id)]);
-  const edges = tree.edges.filter(([from, to]) => ids.has(from) && ids.has(to));
-  return { nodes, edges, anchor: tree.anchor, hideCompleted: tree.hideCompleted };
+  return activeMonth().tree;
 }
 
 function eventDate(at) {
@@ -866,6 +853,7 @@ function updateEdge(edge) {
   const [from, to] = edge;
   const curve = edgeCurve(geometry.get(from), geometry.get(to));
   entry.path.setAttribute("d", curve.path);
+  entry.gleam?.setAttribute("d", curve.path);
   entry.hit?.setAttribute("d", curve.path);
   if (entry.label) {
     entry.label.setAttribute("x", curve.midpoint.x);
@@ -879,6 +867,20 @@ function positionCard(id) {
   const point = project(geometry.get(id));
   card.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
   card.style.zIndex = selected === id ? 2147483647 : gesture?.id === id ? 2147483646 : Math.round(point.y);
+}
+
+function edgesToCurrent() {
+  const flowing = new Set();
+  const current = graph.current;
+  if (!current || current === ROOT) return flowing;
+  let { previous } = walk(visibleEdges, true);
+  if (!previous.has(current)) ({ previous } = walk(visibleEdges));
+  let step = previous.get(current);
+  while (step) {
+    flowing.add(step.edge);
+    step = previous.get(step.id);
+  }
+  return flowing;
 }
 
 function buildScene(outgoing) {
@@ -903,6 +905,7 @@ function buildScene(outgoing) {
 
   edgeViews.clear();
   incidentViews.clear();
+  const flowing = edgesToCurrent();
   const completed = new Set(visible.filter((node) => node.complete).map((node) => node.id));
   const titles = new Map(visible.map((node) => [node.id, node.title]));
   for (const edge of visibleEdges) {
@@ -913,6 +916,11 @@ function buildScene(outgoing) {
       class: `edge${shortcut ? " shortcut" : ""}${active ? " active" : ""}${completed.has(from) || completed.has(to) ? " completed" : ""}`
     });
     strokes.push(path);
+    let gleam;
+    if (flowing.has(edge)) {
+      gleam = svg("path", { class: "edge flow" });
+      strokes.push(gleam);
+    }
     let hit;
     if (!shortcut && !readOnlyTree()) {
       hit = svg("path", {
@@ -933,7 +941,7 @@ function buildScene(outgoing) {
       label.textContent = options.label;
       strokes.push(label);
     }
-    edgeViews.set(edge, { path, hit, label });
+    edgeViews.set(edge, { path, gleam, hit, label });
     for (const id of [from, to]) {
       if (!incidentViews.has(id)) incidentViews.set(id, []);
       incidentViews.get(id).push(edge);
@@ -1415,7 +1423,7 @@ function enforceTaskLocks() {
 }
 
 function activeTimer() {
-  return graph.nodes.find((node) => node.startedAt && (dateRange ? node.startedAt < dateRange.end : !node.complete));
+  return graph.nodes.find((node) => node.startedAt && !node.complete);
 }
 
 function setCurrent(node) {
@@ -1425,52 +1433,53 @@ function setCurrent(node) {
   refresh();
 }
 
-function timeOverlap(from, to) {
-  return Math.max(0, Math.min(to, dateRange?.end ?? Infinity) - Math.max(from, dateRange?.start ?? -Infinity));
+function timeOverlap(from, to, ranged) {
+  if (!ranged || !dateRange) return Math.max(0, to - from);
+  return Math.max(0, Math.min(to, dateRange.end) - Math.max(from, dateRange.start));
 }
 
-function timeEntryDuration(entry) {
-  if (!dateRange) return entry.ms;
-  if (entry.timed) return timeOverlap(entry.at, entry.at + entry.ms);
+function timeEntryDuration(entry, ranged) {
+  if (!ranged || !dateRange) return entry.ms;
+  if (entry.timed) return timeOverlap(entry.at, entry.at + entry.ms, true);
   return entry.at >= dateRange.start && entry.at < dateRange.end ? entry.ms : 0;
 }
 
-function timeTotal(node, now = Date.now()) {
-  const logged = (node.logs ?? []).reduce((total, entry) => total + timeEntryDuration(entry), 0);
-  return logged + (node.startedAt ? timeOverlap(node.startedAt, now) : 0);
+function timeTotal(node, now = Date.now(), ranged = false) {
+  const logged = (node.logs ?? []).reduce((total, entry) => total + timeEntryDuration(entry, ranged), 0);
+  return logged + (node.startedAt ? timeOverlap(node.startedAt, now, ranged) : 0);
 }
 
-function earnedCents(node, now = Date.now()) {
+function earnedCents(node, now = Date.now(), ranged = false) {
   if (!(node.hourlyRateCents > 0)) return 0;
   const through = node.startedAt
     ? node.startedAt + Math.floor(Math.max(0, now - node.startedAt) / 60000) * 60000
     : now;
-  return Math.round(node.hourlyRateCents * timeTotal(node, through) / 3600000);
+  return Math.round(node.hourlyRateCents * timeTotal(node, through, ranged) / 3600000);
 }
 
 function signedMoney(cents) {
   return `${cents > 0 ? "+" : ""}${USD.format(cents / 100)}`;
 }
 
-function eventIncomeCents(node, now) {
-  return earnedCents(node, now) + completionValue(node, "gainCents");
+function eventIncomeCents(node, now, ranged = false) {
+  return earnedCents(node, now, ranged) + completionValue(node, "gainCents", ranged);
 }
 
-function completionValue(node, key) {
+function completionValue(node, key, ranged = false) {
   if (!node[key]) return 0;
   const completed = (node.completions ?? []).filter((entry) => entry.complete);
-  if (!completed.length) return !dateRange && node.complete ? node[key] : 0;
+  if (!completed.length) return node.complete && !(ranged && dateRange) ? node[key] : 0;
   const awards = node.recurring ? completed : completed.slice(0, 1);
-  const count = dateRange ? awards.filter(({ at }) => at >= dateRange.start && at < dateRange.end).length : awards.length;
-  return node[key] * count;
+  const counted = ranged && dateRange ? awards.filter(({ at }) => at >= dateRange.start && at < dateRange.end) : awards;
+  return node[key] * counted.length;
 }
 
-function eventNetCents(node, now) {
-  return eventIncomeCents(node, now) - completionValue(node, "costCents");
+function eventNetCents(node, now, ranged = false) {
+  return eventIncomeCents(node, now, ranged) - completionValue(node, "costCents", ranged);
 }
 
 function updateMapSummary(now = Date.now()) {
-  const net = graph.nodes.reduce((sum, node) => sum + eventNetCents(node, now), 0);
+  const net = graph.nodes.reduce((sum, node) => sum + eventNetCents(node, now, !!dateRange), 0);
   const display = net ? signedMoney(net) : "$0";
   if (gainsTotal.textContent !== display) {
     gainsTotal.textContent = display;
@@ -1753,7 +1762,7 @@ function editCompletionDate(node, entry) {
 function renderCompletionHistory(node) {
   const section = element("section", "drawer-section completion-history");
   section.append(element("h3", "", "Completion history"));
-  const entries = (node.completions ?? []).filter(({ at }) => !dateRange || at < dateRange.end);
+  const entries = node.completions ?? [];
   if (!entries.length) {
     const unknown = node.undatedCompletion || (node.complete && !node.completions?.length);
     section.append(element("p", "money-detail", unknown ? "Completion date unknown" : "No status changes recorded."));
@@ -2394,7 +2403,8 @@ function openDateFilter() {
         }
         graphRanges.set(workspace.activeGraphId, { from: from.value, to: to.value, start, end: +addDays(last, 1) });
       }
-      resetMapView();
+      dateRange = graphRanges.get(workspace.activeGraphId) ?? null;
+      updateView();
     }
   });
 }
