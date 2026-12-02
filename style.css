@@ -172,21 +172,29 @@ button:disabled { opacity: .4; cursor: default; }
 .branch-toggle:hover { background: var(--map-border); }
 .map-controls { position: absolute; z-index: 1; right: 20px; bottom: 16px; display: flex; gap: 6px; align-items: center; }
 .zoom {
+  position: relative; isolation: isolate;
   display: flex; align-items: center; height: 34px; padding: 0 2px;
-  border: 0; border-radius: 999px; background: #000; color: var(--text);
+  border: 0; border-radius: 999px; background: none; color: var(--text);
 }
+.zoom::before, .zoom::after {
+  content: ""; position: absolute; border-radius: inherit; pointer-events: none;
+}
+.zoom::before {
+  inset: 0; z-index: -2;
+  background: conic-gradient(from var(--pill-angle), #3a2c12 0deg, var(--accent) 28deg, #fff6dc 52deg, var(--accent) 78deg, #3a2c12 130deg, #140e06 230deg, #3a2c12 360deg);
+  animation: pill-gleam 6.5s linear infinite;
+}
+.zoom::after { inset: 1.5px; z-index: -1; background: #000; }
 .zoom button {
   position: relative; width: 32px; height: 100%; border: 0; background: transparent;
-  color: inherit; font-size: 16px;
+  color: inherit; font-size: 14px;
 }
 .zoom button:hover, .zoom button:focus-visible { background: transparent; color: var(--accent); }
 .zoom button:nth-last-child(-n+4)::before {
   content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 0.5px;
-  background-image: linear-gradient(180deg, #3a2c12, var(--accent) 24%, #fff6dc 50%, var(--accent) 76%, #3a2c12);
-  background-size: 100% 200%;
-  animation: shine-y var(--shine-duration) linear infinite;
+  background: #8a8580;
 }
-#zoom-reset { font: 11px var(--mono); }
+#zoom-reset { font: 10px var(--mono); }
 .map-toolbar {
   position: absolute; z-index: 2; top: calc(var(--nav-h) + 8px); left: 16px; right: 16px;
   display: flex; gap: 10px; justify-content: space-between; align-items: flex-start;
@@ -275,7 +283,7 @@ button:disabled { opacity: .4; cursor: default; }
   text-align: right; color: inherit;
 }
 .zoom-value input::-webkit-inner-spin-button, .zoom-value input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-#fit svg, #toggle-completed svg, #toggle-linear svg { width: 16px; height: 16px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.6; }
+#fit svg, #toggle-completed svg, #toggle-linear svg { width: 14px; height: 14px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.6; }
 #toggle-completed .visibility-slash { display: none; }
 #toggle-completed[aria-pressed="true"], #toggle-linear[aria-pressed="true"] { color: var(--accent); background: transparent; }
 #toggle-completed[aria-pressed="true"] .visibility-slash { display: block; }
@@ -464,7 +472,6 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .pill-bubbles i:nth-child(7) { --x: 93%; --s: 4px; --t: 7s; --d: -5s; }
 @keyframes pill-gleam { to { --pill-angle: 360deg; } }
 @keyframes shine { to { background-position: 200% 0; } }
-@keyframes shine-y { to { background-position: 0 200%; } }
 @keyframes pill-bubble {
   0% { transform: translateY(6px) scale(.45); opacity: 0; }
   18% { opacity: .5; }
@@ -476,7 +483,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   50% { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .header #new-button::before, .shine, .map-line, .date-line, .zoom button::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before { animation: none; }
+  .header #new-button::before, .shine, .map-line, .date-line, .zoom::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before { animation: none; }
   .pill-bubbles i { opacity: .4; bottom: var(--s); }
 }
 .workspace-links { position: absolute; z-index: 1; bottom: 16px; left: 16px; display: flex; gap: 4px; align-items: center; }
