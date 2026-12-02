@@ -2301,6 +2301,8 @@ function updateGraphPicker() {
     return item;
   });
   const actions = element("div", "map-actions");
+  const actionList = element("div", "map-actions-list");
+  actions.append(element("div", "map-actions-label", "Actions"), actionList);
   for (const [label, id] of [
     ["Rename current", MAP_ACTIONS[0]],
     ["New from scratch", MAP_ACTIONS[1]],
@@ -2313,7 +2315,7 @@ function updateGraphPicker() {
       item.disabled = true;
       item.title = "The last graph can’t be deleted.";
     }
-    actions.append(item);
+    actionList.append(item);
   }
   mapList.replaceChildren(...graphs, actions);
 }
