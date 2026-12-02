@@ -19,6 +19,18 @@ const collection = $("#collection");
 const newButton = $("#new-button");
 const newButtonLabel = $("#new-button-label");
 const gainsTotal = $("#gains-total");
+const dateMenu = $("#date-menu");
+const dateFilter = $("#date-filter");
+const datePanel = $("#date-panel");
+const DATE_PRESETS = [
+  ["all", "All time"],
+  ["today", "Today"],
+  ["yesterday", "Yesterday"],
+  ["last-week", "Last week"],
+  ["this-month", "This month"],
+  ["this-year", "This year"]
+];
+const SHORT_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const connectionPreview = $("#connection-preview");
 const linearToggle = $("#toggle-linear");
 const LINEAR_KEY = "orbit.linear-view";
@@ -2008,7 +2020,7 @@ async function exportMap({ quick = false } = {}) {
 }
 
 function resetMapView() {
-  dateRange = graphRanges.get(workspace.activeGraphId) ?? null;
+  syncDateRange();
   graph = displayedGraph();
   anchor = mapAnchor();
   selected = null;
@@ -2341,135 +2353,202 @@ function addDays(date, days) {
   return shifted;
 }
 
-function openDateFilter() {
-  const today = new Date();
-  const from = element("input");
-  const to = element("input");
-  from.type = to.type = "date";
-  from.max = to.max = "9999-12-31";
-  from.min = to.min = "0001-01-01";
-  from.value = dateRange?.from ?? "";
-  to.value = dateRange?.to ?? "";
-  const fields = element("div", "date-filter-fields");
-  fields.append(labelField("Start date", from), labelField("End date", to));
-  const presets = element("div", "date-presets");
-  const monthTitle = element("strong");
-  const grid = element("div", "date-grid");
-  const monthFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
-  const calendar = element("div", "date-calendar");
-  const navigation = element("div", "date-navigation");
-  let month = new Date(localDate(to.value || from.value || eventDate(today)));
-  month.setDate(1);
-  let pickingEnd = false;
-  let calendarFocus;
-  const shiftMonth = (amount) => {
-    month.setMonth(month.getMonth() + amount);
-    drawCalendar();
-  };
-  const prev = button("‹", "button quiet", () => shiftMonth(-1));
-  const next = button("›", "button quiet", () => shiftMonth(1));
-  prev.setAttribute("aria-label", "Previous month");
-  next.setAttribute("aria-label", "Next month");
-  navigation.append(prev, monthTitle, next);
-  calendar.append(navigation, grid);
-
-  function drawCalendar() {
-    monthTitle.textContent = monthFormat.format(month);
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => element("span", "weekday", name));
-    const leading = (month.getDay() + 6) % 7;
-    const first = addDays(month, -leading);
-      let focusButton;
-    for (let index = 0; index < 42; index++) {
-      const date = addDays(first, index);
-      const value = eventDate(date);
-      const chosen = value === from.value || value === to.value;
-      const day = button(String(date.getDate()), "date-day", () => {
-        if (!pickingEnd) {
-          from.value = value;
-          to.value = value;
-        } else {
-          to.value = value < from.value ? from.value : value;
-          if (value < from.value) from.value = value;
-        }
-        pickingEnd = !pickingEnd;
-        from.setCustomValidity("");
-        to.setCustomValidity("");
-        if (date.getMonth() !== month.getMonth()) {
-          month = date;
-          month.setDate(1);
-        }
-        calendarFocus = value;
-        drawCalendar();
-      });
-      day.setAttribute("aria-label", dateLabel.format(date));
-      day.setAttribute("aria-pressed", chosen);
-      day.classList.toggle("inside-range", !!from.value && !!to.value && value > from.value && value < to.value);
-      day.classList.toggle("outside-month", date.getMonth() !== month.getMonth());
-      day.classList.toggle("today", value === eventDate(today));
-      if (value === calendarFocus) focusButton = day;
-      days.push(day);
-    }
-    grid.replaceChildren(...days);
-    if (calendarFocus) focusButton?.focus();
-    calendarFocus = undefined;
-  }
-
-  const setDates = (start, end) => {
-    from.value = start ? eventDate(start) : "";
-    to.value = end ? eventDate(end) : "";
-    from.setCustomValidity("");
-    to.setCustomValidity("");
-    pickingEnd = false;
-    month = new Date(end ?? today);
-    month.setDate(1);
-    drawCalendar();
-  };
-  for (const [label, dates] of [
-    ["All dates", [null, null]],
-    ["Today", [today, today]],
-    ["Last 7 days", [addDays(today, -6), today]],
-    ["This month", [new Date(today.getFullYear(), today.getMonth(), 1), today]]
-  ]) presets.append(button(label, "button quiet", () => setDates(...dates)));
-  for (const field of [from, to]) {
-    field.addEventListener("input", () => {
-      from.setCustomValidity("");
-      to.setCustomValidity("");
-      pickingEnd = false;
-      const at = localDate(field.value);
-      if (Number.isFinite(at)) {
-        month = new Date(at);
-        month.setDate(1);
-      }
-      drawCalendar();
-    });
-  }
-  drawCalendar();
-  openEditor({
-    heading: activeMonth().name, title: "Date range", content: [presets, fields, calendar],
-    submit: "Apply range",
-    action: () => {
-      if (!from.value && !to.value) {
-        graphRanges.delete(workspace.activeGraphId);
-      } else {
-        const start = localDate(from.value);
-        const last = localDate(to.value);
-        if (!Number.isFinite(start) || !Number.isFinite(last) || last < start) {
-          to.setCustomValidity("Choose both dates, with the end on or after the start.");
-          to.reportValidity();
-          return false;
-        }
-        graphRanges.set(workspace.activeGraphId, { from: from.value, to: to.value, start, end: +addDays(last, 1) });
-      }
-      resetMapView();
-    }
-  });
+function startOfDay(date) {
+  const copy = new Date(date);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
 }
 
-$("#date-filter").addEventListener("click", openDateFilter);
+function closedRange(startDate, endDate, preset = null) {
+  const start = startOfDay(startDate);
+  const last = startOfDay(endDate);
+  return { preset, open: false, from: eventDate(start), to: eventDate(last), start: +start, end: +addDays(last, 1) };
+}
+
+function presetRange(id, today = startOfDay(new Date())) {
+  if (id === "today") return closedRange(today, today, id);
+  if (id === "yesterday") return closedRange(addDays(today, -1), addDays(today, -1), id);
+  if (id === "last-week") {
+    const monday = addDays(today, -((today.getDay() + 6) % 7) - 7);
+    return closedRange(monday, addDays(monday, 6), id);
+  }
+  if (id === "this-month") {
+    return closedRange(new Date(today.getFullYear(), today.getMonth(), 1), new Date(today.getFullYear(), today.getMonth() + 1, 0), id);
+  }
+  if (id === "this-year") return closedRange(new Date(today.getFullYear(), 0, 1), new Date(today.getFullYear(), 11, 31), id);
+  return null;
+}
+
+function materializeRange(spec) {
+  if (!spec) return null;
+  if (spec.preset) return presetRange(spec.preset);
+  if (spec.open) {
+    const start = localDate(spec.from);
+    if (!Number.isFinite(start)) return null;
+    return { preset: null, open: true, from: spec.from, to: null, start, end: +addDays(startOfDay(new Date()), 1) };
+  }
+  const start = localDate(spec.from);
+  const last = localDate(spec.to);
+  if (!Number.isFinite(start) || !Number.isFinite(last) || last < start) return null;
+  return closedRange(new Date(start), new Date(last));
+}
+
+function syncDateRange() {
+  dateRange = materializeRange(graphRanges.get(workspace.activeGraphId) ?? null);
+}
+
+function dayParts(value) {
+  const date = new Date(localDate(value));
+  return { day: date.getDate(), month: SHORT_MONTHS[date.getMonth()], year: date.getFullYear() };
+}
+
+function formatDay(value, withYear) {
+  const part = dayParts(value);
+  return withYear ? `${part.day} ${part.month} ${part.year}` : `${part.day} ${part.month}`;
+}
+
+function renderDateLabel() {
+  const label = $("#date-filter-label");
+  const spec = graphRanges.get(workspace.activeGraphId) ?? null;
+  label.replaceChildren();
+  if (!spec || spec.preset === "all") {
+    label.textContent = "All time";
+    return;
+  }
+  const named = spec.preset
+    ? DATE_PRESETS.find(([id]) => id === spec.preset)
+    : !spec.open && DATE_PRESETS.find(([id]) => id !== "all" && presetRange(id)?.from === spec.from && presetRange(id)?.to === spec.to);
+  if (named) {
+    label.textContent = named[1];
+    return;
+  }
+  const yearNow = new Date().getFullYear();
+  if (spec.open) {
+    label.append("from ", formatDay(spec.from, dayParts(spec.from).year !== yearNow));
+    return;
+  }
+  if (spec.from === spec.to) {
+    label.textContent = formatDay(spec.from, dayParts(spec.from).year !== yearNow);
+    return;
+  }
+  const start = dayParts(spec.from);
+  const end = dayParts(spec.to);
+  const sameYear = start.year === end.year;
+  label.append(
+    formatDay(spec.from, !sameYear || start.year !== yearNow),
+    element("em", "date-to", "to"),
+    formatDay(spec.to, !sameYear || end.year !== yearNow)
+  );
+}
+
+let datePanelMonth = startOfDay(new Date());
+datePanelMonth.setDate(1);
+let datePickingEnd = false;
+
+function commitRange(spec) {
+  if (!spec) graphRanges.delete(workspace.activeGraphId);
+  else graphRanges.set(workspace.activeGraphId, spec);
+  resetMapView();
+}
+
+function closeDatePanel() {
+  datePanel.hidden = true;
+  dateFilter.setAttribute("aria-expanded", "false");
+  dateMenu.classList.remove("open");
+  datePickingEnd = false;
+}
+
+function drawDatePanel() {
+  const spec = graphRanges.get(workspace.activeGraphId) ?? null;
+  const concrete = materializeRange(spec);
+  const today = eventDate(new Date());
+  const presets = element("div", "date-presets");
+  for (const [id, name] of DATE_PRESETS) {
+    const item = button(name, "map-option", () => {
+      commitRange(id === "all" ? null : { preset: id });
+      closeDatePanel();
+    });
+    presets.append(item);
+  }
+  const monthTitle = element("span", "date-month");
+  const grid = element("div", "date-grid");
+  const calendar = element("div", "date-calendar");
+  const navigation = element("div", "date-navigation");
+  const shiftMonth = (amount) => {
+    datePanelMonth.setMonth(datePanelMonth.getMonth() + amount);
+    drawDatePanel();
+  };
+  const prev = button("‹", "", () => shiftMonth(-1));
+  const next = button("›", "", () => shiftMonth(1));
+  prev.setAttribute("aria-label", "Previous month");
+  next.setAttribute("aria-label", "Next month");
+  monthTitle.textContent = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(datePanelMonth);
+  navigation.append(prev, monthTitle, next);
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => element("span", "weekday", name));
+  const leading = (datePanelMonth.getDay() + 6) % 7;
+  const first = addDays(datePanelMonth, -leading);
+  for (let index = 0; index < 42; index++) {
+    const date = addDays(first, index);
+    const value = eventDate(date);
+    const chosen = !!concrete && (value === concrete.from || value === concrete.to);
+    const day = button(String(date.getDate()), "date-day", () => chooseDate(value, date));
+    day.setAttribute("aria-label", dateLabel.format(date));
+    day.setAttribute("aria-pressed", String(chosen));
+    const inside = !!concrete && value > concrete.from && (concrete.to ? value < concrete.to : value <= today);
+    day.classList.toggle("inside-range", inside);
+    day.classList.toggle("outside-month", date.getMonth() !== datePanelMonth.getMonth());
+    days.push(day);
+  }
+  grid.replaceChildren(...days);
+  calendar.append(navigation, grid);
+  datePanel.replaceChildren(presets, element("span", "map-divider"), calendar);
+}
+
+function chooseDate(value, date) {
+  const spec = graphRanges.get(workspace.activeGraphId) ?? null;
+  if (date.getMonth() !== datePanelMonth.getMonth()) {
+    datePanelMonth = startOfDay(date);
+    datePanelMonth.setDate(1);
+  }
+  if (!datePickingEnd || !spec?.from || spec.preset) {
+    datePickingEnd = true;
+    commitRange({ open: true, from: value });
+    drawDatePanel();
+    return;
+  }
+  let from = spec.from;
+  let to = value;
+  if (to < from) [from, to] = [to, from];
+  datePickingEnd = false;
+  commitRange({ from, to });
+  closeDatePanel();
+}
+
+function openDatePanel() {
+  closeMapMenu();
+  const spec = graphRanges.get(workspace.activeGraphId) ?? null;
+  const focus = spec?.to || spec?.from || eventDate(new Date());
+  datePanelMonth = new Date(localDate(focus));
+  if (Number.isNaN(+datePanelMonth)) datePanelMonth = new Date();
+  datePanelMonth = startOfDay(datePanelMonth);
+  datePanelMonth.setDate(1);
+  datePickingEnd = false;
+  datePanel.hidden = false;
+  dateFilter.setAttribute("aria-expanded", "true");
+  dateMenu.classList.add("open");
+  drawDatePanel();
+}
+
+dateFilter.addEventListener("click", () => {
+  if (datePanel.hidden) openDatePanel();
+  else closeDatePanel();
+});
 
 function updateView() {
   const view = workspace.view;
   const tree = view === "tree";
+  syncDateRange();
+  if (!tree) closeDatePanel();
   updateGraphPicker();
   $("#map").dataset.view = view;
   newButtonLabel.textContent = VIEWS[view].add;
@@ -2480,9 +2559,7 @@ function updateView() {
   $("#map-controls").hidden = !tree;
   $("#gains-summary").hidden = !tree;
   $("#date-filter").hidden = !tree;
-  $("#date-filter").classList.toggle("active", !!dateRange);
-  $("#date-filter-label").textContent = dateRange
-    ? dateLabel.formatRange(dateRange.start, localDate(dateRange.to)) : "All dates";
+  renderDateLabel();
   $("#tree-view").setAttribute("aria-pressed", tree);
   $("#minor-view").setAttribute("aria-pressed", view === "minor");
   $("#tap-view").setAttribute("aria-pressed", view === "tap");
@@ -2497,6 +2574,7 @@ mapTrigger.addEventListener("click", () => {
 });
 document.addEventListener("pointerdown", (event) => {
   if (!mapList.hidden && !mapMenu.contains(event.target)) closeMapMenu();
+  if (!datePanel.hidden && !dateMenu.contains(event.target)) closeDatePanel();
 });
 for (const view of ["tree", "minor", "tap"]) {
   $(`#${view}-view`).addEventListener("click", () => {
@@ -2831,6 +2909,7 @@ $("#cancel-form").addEventListener("click", () => dialog.close());
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || dialog.open || editDialog.open || mobileMenu.open) return;
   if (!mapList.hidden) { closeMapMenu(); return; }
+  if (!datePanel.hidden) { closeDatePanel(); return; }
   if (connectionSource) cancelConnection();
   else if (drawerMode) closeDrawer();
 });
