@@ -2301,15 +2301,32 @@ function updateGraphPicker() {
     return item;
   });
   const actions = element("div", "map-actions");
+  const head = element("div", "map-actions-head");
+  head.append(element("div", "map-actions-label", "Actions"), element("span", "map-actions-line"));
   const actionList = element("div", "map-actions-list");
-  actions.append(element("div", "map-actions-label", "Actions"), actionList);
+  actions.append(head, actionList);
+  const actionIcons = {
+    __rename__: ["M2.4 11.2 10 3.6a1.2 1.2 0 0 1 1.7 0l.5.5a1.2 1.2 0 0 1 0 1.7L4.6 13.4H2.4z", "M9.2 4.4l2.4 2.4"],
+    __blank__: ["M2.6 4.2 6.4 8 2.6 11.8", "M8.2 4.2 12 8 8.2 11.8"],
+    __duplicate__: ["M6.2 2.6h7.2v7.2H6.2z", "M2.6 6.2h7.2v7.2H2.6z"],
+    __delete__: ["M3 4.4h10", "M6.2 4.4V3h3.6v1.4", "M4.2 4.4l.5 8.6h6.6l.5-8.6", "M6.8 6.6v4.4", "M9.2 6.6v4.4"]
+  };
   for (const [label, id] of [
     ["Rename current", MAP_ACTIONS[0]],
     ["New from scratch", MAP_ACTIONS[1]],
     ["Duplicate current", MAP_ACTIONS[2]],
     ["Delete current", MAP_ACTIONS[3]]
   ]) {
-    const item = button(label, "map-option", () => chooseGraph(id));
+    const item = button("", "map-option map-action", () => chooseGraph(id));
+    const glyph = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
+    glyph.classList.add("map-action-icon");
+    for (const d of actionIcons[id]) {
+      glyph.append(svg("path", {
+        d, fill: "none", stroke: "currentColor", "stroke-width": "1.15",
+        "stroke-linecap": "round", "stroke-linejoin": "round"
+      }));
+    }
+    item.append(glyph, element("span", "map-action-label", label));
     item.setAttribute("role", "menuitem");
     if (id === "__delete__" && workspace.graphs.length < 2) {
       item.disabled = true;
