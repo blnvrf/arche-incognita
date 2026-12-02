@@ -1484,6 +1484,12 @@ function updateMapSummary(now = Date.now()) {
     currentEventLabel.title = label ? `Current event: ${label}` : "";
   }
   currentEventLabel.hidden = !current;
+  fitCurrentPill();
+}
+
+function fitCurrentPill() {
+  const width = $("#header-actions").getBoundingClientRect().width;
+  currentEventLabel.style.minWidth = width > 0 ? `${Math.ceil(width)}px` : "";
 }
 currentEventLabel.addEventListener("click", () => {
   if (currentEventId != null) choose(currentEventId);
@@ -2794,6 +2800,7 @@ function updateResponsiveControls() {
   const zoomActions = mobile ? $("#mobile-quick-controls") : $("#desktop-zoom");
   zoomActions.append($("#fit"), completedToggle, linearToggle);
   $("#details-button").hidden = !mobile && workspace.view !== "tree";
+  fitCurrentPill();
 }
 
 $("#mobile-menu-button").addEventListener("click", () => mobileMenu.showModal());
@@ -2819,6 +2826,8 @@ mobileMenu.addEventListener("click", (event) => {
   }
 }, { capture: true });
 mobileLayout.addEventListener?.("change", updateResponsiveControls);
+addEventListener("resize", fitCurrentPill);
+document.fonts?.ready.then(fitCurrentPill);
 updateResponsiveControls();
 
 updateView();
