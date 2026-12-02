@@ -58,6 +58,7 @@ const RING_GAP = 360;
 const FOG_GAP = RING_GAP * .75;
 const EMPTY_RING_OPACITY = [.6, .4, .2];
 const MAX_ZOOM = 4;
+const ZOOM_UNIT = 0.9;
 const TILT = Math.cos(Math.PI / 3);
 const BACKUP_FORMAT = "orbit-task-map";
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -279,9 +280,9 @@ let mapTopology;
 let highlighted = new Set();
 let cards = new Map();
 let center = { x: 0, y: 0 };
-let fitted = true;
-let following = null;
-let camera = { x: 0, y: 0, zoom: 1 };
+let fitted = false;
+let following = ROOT;
+let camera = { x: 0, y: 0, zoom: ZOOM_UNIT };
 
 function mapAnchor() {
   return { ...defaultAnchor, ...graph.anchor, createdAt: defaultAnchor.createdAt };
@@ -984,9 +985,9 @@ function draw() {
   if (!tree) return;
   if (drawnZoom !== camera.zoom) {
     drawnZoom = camera.zoom;
-    const percentage = String(Math.round(camera.zoom * 1000) / 10);
+    const percentage = String(Math.round(camera.zoom / ZOOM_UNIT * 1000) / 10);
     if (zoomEditStart === undefined) zoomLevel.value = percentage;
-    mobileZoom.textContent = `${Math.round(camera.zoom * 100)}%`;
+    mobileZoom.textContent = `${Math.round(camera.zoom / ZOOM_UNIT * 100)}%`;
     mobileZoom.title = `${percentage}% · center on arche at 100%`;
   }
   if (moving || decorationsZoom === camera.zoom) return;
@@ -1049,7 +1050,7 @@ function fitCamera() {
 
 function focusCamera(id) {
   const point = project(geometry.get(id));
-  return { x: -point.x, y: -point.y, zoom: 1 };
+  return { x: -point.x, y: -point.y, zoom: ZOOM_UNIT };
 }
 
 function syncCamera() {
@@ -2848,7 +2849,7 @@ zoomLevel.addEventListener("blur", () => {
   const original = zoomEditStart;
   zoomEditStart = undefined;
   const value = zoomLevel.value.trim();
-  if (value && value !== original && Number.isFinite(Number(value))) setZoom(Number(value) / 100);
+  if (value && value !== original && Number.isFinite(Number(value))) setZoom(Number(value) / 100 * ZOOM_UNIT);
   zoomLevel.value = String(Math.round(camera.zoom * 1000) / 10);
 });
 zoomLevel.addEventListener("keydown", (event) => {
