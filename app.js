@@ -52,10 +52,10 @@ const editDialog = $("#edit-dialog");
 const editForm = $("#edit-form");
 const KEY = "orbit.task-map.v1";
 const ROOT = "anchor";
-const CARD_WIDTH = 148;
-const CARD_HEIGHT = 52;
-const EVENT_WIDTH = CARD_WIDTH * 1.25;
-const EVENT_HEIGHT = CARD_HEIGHT * 1.25;
+const CARD_WIDTH = 156;
+const CARD_HEIGHT = 60;
+const EVENT_WIDTH = 185;
+const EVENT_HEIGHT = 74;
 const FIRST_RING_RADIUS = 205;
 const RING_GAP = 360;
 const FOG_GAP = RING_GAP * .75;
@@ -841,6 +841,8 @@ function edgeCurve(fromId, toId) {
   }
   const start = rim(pa, pb, 0, fromBox);
   const end = rim(pb, pa, 2, toBox);
+  const span = (end.x - start.x) * (pb.x - pa.x) + (end.y - start.y) * (pb.y - pa.y);
+  if (span <= 1) return { path: "", midpoint: { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 } };
   return {
     path: `M ${start.x} ${start.y} L ${end.x} ${end.y}`,
     midpoint: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
@@ -911,7 +913,9 @@ function updateEdge(edge) {
   if (entry.shine) {
     const parent = entry.shine.dataset.from;
     const child = parent === from ? to : from;
-    entry.shine.setAttribute("d", edgeCurve(parent, child).path);
+    const gleam = edgeCurve(parent, child).path;
+    entry.shine.setAttribute("d", gleam);
+    entry.band?.setAttribute("d", gleam);
   }
   if (entry.label) {
     entry.label.setAttribute("x", curve.midpoint.x);
@@ -961,10 +965,12 @@ function buildScene(outgoing) {
     });
     strokes.push(path);
     let shine;
+    let band;
     if (currentEdges.has(edge)) {
-      shine = svg("path", { class: "edge-shine" });
-      shine.dataset.from = currentEdges.get(edge);
-      strokes.push(shine);
+      band = svg("path", { class: "edge-shine-band", pathLength: "100" });
+      shine = svg("path", { class: "edge-shine", pathLength: "100" });
+      band.dataset.from = shine.dataset.from = currentEdges.get(edge);
+      strokes.push(band, shine);
     }
     let hit;
     if (!shortcut && !readOnlyTree()) {
@@ -986,7 +992,7 @@ function buildScene(outgoing) {
       label.textContent = options.label;
       strokes.push(label);
     }
-    edgeViews.set(edge, { path, hit, label, shine });
+    edgeViews.set(edge, { path, hit, label, shine, band });
     for (const id of [from, to]) {
       if (!incidentViews.has(id)) incidentViews.set(id, []);
       incidentViews.get(id).push(edge);
@@ -994,15 +1000,6 @@ function buildScene(outgoing) {
     updateEdge(edge);
   }
   lines.replaceChildren(...strokes);
-  for (const entry of edgeViews.values()) {
-    if (!entry.shine) continue;
-    const length = entry.shine.getTotalLength();
-    if (!length) continue;
-    const gleam = Math.min(42, Math.max(10, length * .35));
-    entry.shine.style.setProperty("--edge-length", `${length}px`);
-    entry.shine.style.setProperty("--gleam", `${gleam}px`);
-    entry.shine.style.strokeDasharray = `${gleam}px ${length}px`;
-  }
   for (const [id, card] of cards) {
     positionCard(id);
     card.classList.toggle("selected", selected === id);
