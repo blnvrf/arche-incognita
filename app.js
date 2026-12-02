@@ -54,6 +54,8 @@ const KEY = "orbit.task-map.v1";
 const ROOT = "anchor";
 const CARD_WIDTH = 148;
 const CARD_HEIGHT = 52;
+const EVENT_WIDTH = CARD_WIDTH * 1.25;
+const EVENT_HEIGHT = CARD_HEIGHT * 1.25;
 const FIRST_RING_RADIUS = 205;
 const RING_GAP = 360;
 const FOG_GAP = RING_GAP * .75;
@@ -427,7 +429,7 @@ function walk(edges, directed) {
 function nearestOpenAngle(preferred, occupied, radius) {
   if (!occupied.length) return preferred ?? -Math.PI / 2;
   const angles = occupied.map((angle) => (angle % TAU + TAU) % TAU).sort((a, b) => a - b);
-  const spacing = Math.min(Math.PI, (CARD_WIDTH + 18) / radius);
+  const spacing = Math.min(Math.PI, (EVENT_WIDTH + 18) / radius);
   let widest = { size: 0, midpoint: angles[0] };
   let closest;
   let bestDistance = Infinity;
@@ -706,6 +708,25 @@ function updatePath() {
   }
 }
 
+function cardBox(id) {
+  return id === ROOT
+    ? { width: CARD_WIDTH, height: CARD_HEIGHT }
+    : { width: EVENT_WIDTH, height: EVENT_HEIGHT };
+}
+
+function edgesFromArche(id) {
+  if (!id || id === ROOT) return new Map();
+  const { previous } = walk(visibleEdges);
+  const chosen = new Map();
+  let step = previous.get(id);
+  while (step) {
+    chosen.set(step.edge, step.id);
+    if (step.id === ROOT) break;
+    step = previous.get(step.id);
+  }
+  return chosen;
+}
+
 function makeCard(node, blocker, hasBranch) {
   const card = element("div", `node${node.id === ROOT ? " anchor" : ""}`);
   card.dataset.id = node.id;
@@ -723,30 +744,21 @@ function makeCard(node, blocker, hasBranch) {
   const caption = element("span", "node-caption");
   caption.append(element("strong", "", node.title));
   if (node.id !== ROOT) {
-    const footer = element("span", "node-footer");
+    if (node.description) caption.append(element("span", "node-blurb", node.description));
+    const meta = element("span", "node-meta");
     if (node.recurring) {
       const count = node.completionCount ?? 0;
       const counter = element("span", "node-recurring", `×${count}`);
       counter.title = `Completed ${count} ${count === 1 ? "time" : "times"}`;
-      footer.append(counter);
-    }
-    const amounts = element("span", "node-amounts");
+      meta.append(counter);
+    } else meta.append(element("span", "node-recurring"));
     if (node.hourlyRateCents > 0 || completionValue(node, "gainCents") > 0) {
       const earnings = element("span", "node-earnings");
       writeEarnings(node, earnings);
-      amounts.append(earnings);
-    }
-    const costCents = completionValue(node, "costCents");
-    if (costCents > 0) {
-      const cost = USD.format(-costCents / 100);
-      const amount = element("span", "node-cost", cost);
-      amount.title = `Cost ${cost}`;
-      amounts.append(amount);
-    }
-    if (amounts.children.length) footer.append(amounts);
-    if (footer.children.length) caption.append(footer);
+      meta.append(earnings);
+    } else meta.append(element("span", "node-earnings"));
+    caption.append(meta);
   }
-  if (graph.current === node.id) caption.append(element("span", "current-dot"));
   body.append(caption);
   body.title = node.complete ? `${node.title} (completed)` : blocker ? `${node.title} · Locked by ${blocker.title}` : node.title;
   card.append(body);
@@ -794,25 +806,27 @@ function unproject(x, y) {
   return { x: x * (1 - worldY * depth), y: worldY };
 }
 
-function rim(point, control, extra = 0) {
+function rim(point, control, extra = 0, box = { width: CARD_WIDTH, height: CARD_HEIGHT }) {
   const dx = control.x - point.x;
   const dy = control.y - point.y;
   const ratio = Math.min(
-    (CARD_WIDTH / 2 - 2 + extra) / Math.abs(dx),
-    (CARD_HEIGHT / 2 + extra) / Math.abs(dy)
+    (box.width / 2 - 2 + extra) / Math.abs(dx),
+    (box.height / 2 + extra) / Math.abs(dy)
   );
   return { x: point.x + dx * ratio, y: point.y + dy * ratio };
 }
 
-function edgeCurve(a, b) {
-  const pa = project(a);
-  const pb = project(b);
+function edgeCurve(fromId, toId) {
+  const pa = project(geometry.get(fromId));
+  const pb = project(geometry.get(toId));
+  const fromBox = cardBox(fromId);
+  const toBox = cardBox(toId);
   if (Math.hypot(pb.x - pa.x, pb.y - pa.y) < 1) return { path: "", midpoint: pa };
   if (linearView && pb.x - pa.x >= COLUMN_GAP / 2) {
     // Elbow: out of the source's right side, turn in the gap before the target column.
-    const startX = pa.x + CARD_WIDTH / 2;
-    const endX = pb.x - CARD_WIDTH / 2;
-    const turn = endX - (COLUMN_GAP - CARD_WIDTH) / 2;
+    const startX = pa.x + fromBox.width / 2;
+    const endX = pb.x - toBox.width / 2;
+    const turn = endX - (COLUMN_GAP - toBox.width) / 2;
     const rise = pb.y - pa.y;
     const r = Math.min(12, Math.abs(rise) / 2, turn - startX, endX - turn);
     const dir = Math.sign(rise);
@@ -825,8 +839,8 @@ function edgeCurve(a, b) {
       midpoint: { x: (turn + endX) / 2, y: pb.y }
     };
   }
-  const start = rim(pa, pb);
-  const end = rim(pb, pa, 2);
+  const start = rim(pa, pb, 0, fromBox);
+  const end = rim(pb, pa, 2, toBox);
   return {
     path: `M ${start.x} ${start.y} L ${end.x} ${end.y}`,
     midpoint: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
@@ -891,9 +905,14 @@ function updateEdge(edge) {
   const entry = edgeViews.get(edge);
   if (!entry) return;
   const [from, to] = edge;
-  const curve = edgeCurve(geometry.get(from), geometry.get(to));
+  const curve = edgeCurve(from, to);
   entry.path.setAttribute("d", curve.path);
   entry.hit?.setAttribute("d", curve.path);
+  if (entry.shine) {
+    const parent = entry.shine.dataset.from;
+    const child = parent === from ? to : from;
+    entry.shine.setAttribute("d", edgeCurve(parent, child).path);
+  }
   if (entry.label) {
     entry.label.setAttribute("x", curve.midpoint.x);
     entry.label.setAttribute("y", curve.midpoint.y);
@@ -930,6 +949,7 @@ function buildScene(outgoing) {
 
   edgeViews.clear();
   incidentViews.clear();
+  const currentEdges = edgesFromArche(graph.current);
   const completed = new Set(visible.filter((node) => node.complete).map((node) => node.id));
   const titles = new Map(visible.map((node) => [node.id, node.title]));
   for (const edge of visibleEdges) {
@@ -940,6 +960,12 @@ function buildScene(outgoing) {
       class: `edge${shortcut ? " shortcut" : ""}${active ? " active" : ""}${completed.has(from) || completed.has(to) ? " completed" : ""}`
     });
     strokes.push(path);
+    let shine;
+    if (currentEdges.has(edge)) {
+      shine = svg("path", { class: "edge-shine" });
+      shine.dataset.from = currentEdges.get(edge);
+      strokes.push(shine);
+    }
     let hit;
     if (!shortcut && !readOnlyTree()) {
       hit = svg("path", {
@@ -960,7 +986,7 @@ function buildScene(outgoing) {
       label.textContent = options.label;
       strokes.push(label);
     }
-    edgeViews.set(edge, { path, hit, label });
+    edgeViews.set(edge, { path, hit, label, shine });
     for (const id of [from, to]) {
       if (!incidentViews.has(id)) incidentViews.set(id, []);
       incidentViews.get(id).push(edge);
@@ -968,6 +994,15 @@ function buildScene(outgoing) {
     updateEdge(edge);
   }
   lines.replaceChildren(...strokes);
+  for (const entry of edgeViews.values()) {
+    if (!entry.shine) continue;
+    const length = entry.shine.getTotalLength();
+    if (!length) continue;
+    const gleam = Math.min(42, Math.max(10, length * .35));
+    entry.shine.style.setProperty("--edge-length", `${length}px`);
+    entry.shine.style.setProperty("--gleam", `${gleam}px`);
+    entry.shine.style.strokeDasharray = `${gleam}px ${length}px`;
+  }
   for (const [id, card] of cards) {
     positionCard(id);
     card.classList.toggle("selected", selected === id);
@@ -1039,23 +1074,23 @@ function updateConnectionPreview() {
   const point = project(geometry.get(gesture.id));
   const x = (gesture.x - center.x) / camera.zoom - camera.x;
   const y = (gesture.y - center.y) / camera.zoom - camera.y;
-  connectionPreview.setAttribute("d", `M ${point.x + CARD_WIDTH / 2} ${point.y} L ${x} ${y}`);
+  connectionPreview.setAttribute("d", `M ${point.x + cardBox(gesture.id).width / 2} ${point.y} L ${x} ${y}`);
 }
 
 function fitCamera() {
   if (linearView) {
     const points = visible.map((node) => geometry.get(node.id));
-    const minX = Math.min(...points.map((p) => p.x)) - CARD_WIDTH / 2 - 24;
-    const maxX = Math.max(...points.map((p) => p.x)) + CARD_WIDTH / 2 + 24;
-    const minY = Math.min(...points.map((p) => p.y)) - CARD_HEIGHT / 2 - 24;
-    const maxY = Math.max(...points.map((p) => p.y)) + CARD_HEIGHT / 2 + 24;
+    const minX = Math.min(...points.map((p) => p.x)) - EVENT_WIDTH / 2 - 24;
+    const maxX = Math.max(...points.map((p) => p.x)) + EVENT_WIDTH / 2 + 24;
+    const minY = Math.min(...points.map((p) => p.y)) - EVENT_HEIGHT / 2 - 24;
+    const maxY = Math.max(...points.map((p) => p.y)) + EVENT_HEIGHT / 2 + 24;
     const zoom = Math.min(1.2, viewport.clientWidth / (maxX - minX), viewport.clientHeight / (maxY - minY));
     return { x: -(minX + maxX) / 2, y: -(minY + maxY) / 2, zoom: Math.max(.04, zoom) };
   }
   const radius = ringRadii.at(-1);
-  const minY = project({ x: 0, y: -radius }).y - CARD_HEIGHT / 2;
-  const maxY = project({ x: 0, y: radius }).y + CARD_HEIGHT / 2;
-  const maxX = radius / Math.sqrt(1 - (radius * depth) ** 2) + CARD_WIDTH / 2 + 9;
+  const minY = project({ x: 0, y: -radius }).y - EVENT_HEIGHT / 2;
+  const maxY = project({ x: 0, y: radius }).y + EVENT_HEIGHT / 2;
+  const maxX = radius / Math.sqrt(1 - (radius * depth) ** 2) + EVENT_WIDTH / 2 + 9;
   const zoom = Math.min(1.2, (viewport.clientWidth - 20) / (maxX * 2), (viewport.clientHeight - 18) / (maxY - minY));
   return { x: 0, y: -(minY + maxY) / 2, zoom: Math.max(.04, zoom) };
 }
