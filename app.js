@@ -11,7 +11,10 @@ const currentEventLabel = $("#current-event-label");
 const currentEventName = $("#current-event-name");
 let currentEventId = null;
 const completedToggle = $("#toggle-completed");
-const mapPicker = $("#map-picker");
+const mapMenu = $("#map-menu");
+const mapTrigger = $("#map-trigger");
+const mapList = $("#map-list");
+const mapName = $("#map-name");
 const collection = $("#collection");
 const newButton = $("#new-button");
 const newButtonLabel = $("#new-button-label");
@@ -2261,17 +2264,58 @@ function renderCollection() {
   collection.append(grid);
 }
 
+function closeMapMenu() {
+  mapList.hidden = true;
+  mapTrigger.setAttribute("aria-expanded", "false");
+  mapMenu.classList.remove("open");
+}
+
+function openMapMenu() {
+  mapList.hidden = false;
+  mapTrigger.setAttribute("aria-expanded", "true");
+  mapMenu.classList.add("open");
+}
+
+function chooseGraph(id) {
+  closeMapMenu();
+  if (MAP_ACTIONS.includes(id)) {
+    if (id === "__delete__") requestGraphDelete();
+    else graphNameEditor(id);
+    return;
+  }
+  if (!workspace.graphs.some((month) => month.id === id) || id === workspace.activeGraphId) return;
+  workspace.activeGraphId = id;
+  workspace.view = "tree";
+  resetMapView();
+  save();
+}
+
 function updateGraphPicker() {
-  const actions = element("optgroup");
-  actions.label = "Actions";
-  actions.append(new Option("Rename current", MAP_ACTIONS[0]),
-    new Option("New from scratch", MAP_ACTIONS[1]), new Option("Duplicate current", MAP_ACTIONS[2]));
-  const remove = new Option("Delete current", MAP_ACTIONS[3]);
-  remove.disabled = workspace.graphs.length < 2;
-  if (remove.disabled) remove.title = "The last graph can’t be deleted.";
-  actions.append(remove);
-  mapPicker.replaceChildren(...workspace.graphs.map(({ id, name }) => new Option(name, id)), actions);
-  mapPicker.value = workspace.activeGraphId;
+  const current = workspace.graphs.find((graph) => graph.id === workspace.activeGraphId);
+  mapName.textContent = current?.name ?? "";
+  mapTrigger.title = current?.name ?? "Choose a graph";
+  const graphs = workspace.graphs.map(({ id, name }) => {
+    const item = button(name, "map-option", () => chooseGraph(id));
+    item.setAttribute("role", "menuitemradio");
+    item.setAttribute("aria-checked", String(id === workspace.activeGraphId));
+    return item;
+  });
+  const actions = element("div", "map-actions");
+  for (const [label, id] of [
+    ["Rename current", MAP_ACTIONS[0]],
+    ["New from scratch", MAP_ACTIONS[1]],
+    ["Duplicate current", MAP_ACTIONS[2]],
+    ["Delete current", MAP_ACTIONS[3]]
+  ]) {
+    const item = button(label, "map-option", () => chooseGraph(id));
+    item.setAttribute("role", "menuitem");
+    if (id === "__delete__" && workspace.graphs.length < 2) {
+      item.disabled = true;
+      item.title = "The last graph can’t be deleted.";
+    }
+    actions.append(item);
+  }
+  mapList.replaceChildren(...graphs, actions);
 }
 
 function addDays(date, days) {
@@ -2430,19 +2474,12 @@ function updateView() {
   updateMapSummary();
 }
 
-mapPicker.addEventListener("change", () => {
-  const id = mapPicker.value;
-  if (MAP_ACTIONS.includes(id)) {
-    mapPicker.value = workspace.activeGraphId;
-    if (id === "__delete__") requestGraphDelete();
-    else graphNameEditor(id);
-    return;
-  }
-  if (!workspace.graphs.some((month) => month.id === id)) return;
-  workspace.activeGraphId = id;
-  workspace.view = "tree";
-  resetMapView();
-  save();
+mapTrigger.addEventListener("click", () => {
+  if (mapList.hidden) openMapMenu();
+  else closeMapMenu();
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!mapList.hidden && !mapMenu.contains(event.target)) closeMapMenu();
 });
 for (const view of ["tree", "minor", "tap"]) {
   $(`#${view}-view`).addEventListener("click", () => {
@@ -2776,6 +2813,7 @@ $("#cancel-button").addEventListener("click", () => dialog.close());
 $("#cancel-form").addEventListener("click", () => dialog.close());
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || dialog.open || editDialog.open || mobileMenu.open) return;
+  if (!mapList.hidden) { closeMapMenu(); return; }
   if (connectionSource) cancelConnection();
   else if (drawerMode) closeDrawer();
 });
@@ -2788,12 +2826,10 @@ function updateResponsiveControls() {
   if (mobile) {
     mobileActions.append(actions, links);
     $(".map-filters").append(newButton);
-    $("#mobile-menu-button").after($("#date-filter"));
     $("#current-event-label").after($("#gains-summary"));
   } else {
     if (mobileMenu.open) mobileMenu.close();
     $("#header-actions").prepend(actions, newButton);
-    mapPicker.after($("#date-filter"));
     $(".map-toolbar").append($("#gains-summary"));
     $("#map").append(links);
   }
