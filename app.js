@@ -19,8 +19,8 @@ const gainsTotal = $("#gains-total");
 const connectionPreview = $("#connection-preview");
 const linearToggle = $("#toggle-linear");
 const LINEAR_KEY = "orbit.linear-view";
-const COLUMN_GAP = 250;
-const ROW_GAP = 84;
+const COLUMN_GAP = 360;
+const ROW_GAP = 112;
 const layer = $("#nodes");
 const lines = $("#graph-lines");
 const artwork = $("#map-artwork");
@@ -36,9 +36,9 @@ const editDialog = $("#edit-dialog");
 const editForm = $("#edit-form");
 const KEY = "orbit.task-map.v1";
 const ROOT = "anchor";
-const CARD_WIDTH = 148;
-const CARD_HEIGHT = 52;
-const FIRST_RING_RADIUS = 205;
+const CARD_WIDTH = 200;
+const CARD_HEIGHT = 72;
+const FIRST_RING_RADIUS = 320;
 const RING_GAP = 360;
 const FOG_GAP = RING_GAP * .75;
 const EMPTY_RING_OPACITY = [.6, .4, .2];
@@ -509,7 +509,7 @@ function layout() {
   for (let depth = 1; depth <= unconnectedDepth; depth++) {
     const nodes = groups.get(depth) ?? [];
     const spacedRadius = depth === 1 ? FIRST_RING_RADIUS : radius + RING_GAP;
-    radius = Math.max(spacedRadius, nodes.length * 166 / TAU);
+    radius = Math.max(spacedRadius, nodes.length * (CARD_WIDTH + 36) / TAU);
     ringRadii.push(radius);
     const occupied = nodes.filter((node) => Number.isFinite(node.angle)).map((node) => node.angle);
     for (const node of nodes) {
