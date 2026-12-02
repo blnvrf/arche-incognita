@@ -45,30 +45,11 @@ button:disabled { opacity: .4; cursor: default; }
   align-items: center;
   gap: 16px;
   border-bottom: 0;
-  background: none;
+  background: linear-gradient(180deg, #000 0%, #000 25%, transparent 75%);
   z-index: 3;
   pointer-events: none;
 }
 .header > * { pointer-events: auto; }
-.header::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  left: 0; right: 0; top: 0;
-  height: 120px;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    #000 0%,
-    #000 30%,
-    rgb(0 0 0 / 90%) 44%,
-    rgb(0 0 0 / 68%) 58%,
-    rgb(0 0 0 / 42%) 72%,
-    rgb(0 0 0 / 20%) 84%,
-    rgb(0 0 0 / 6%) 94%,
-    transparent 100%
-  );
-}
 .wordmark { font: 400 24px/1 var(--serif); color: var(--accent); white-space: nowrap; }
 .wordmark-short { display: none; }
 .header-actions { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 7px; }
