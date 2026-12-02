@@ -2301,10 +2301,8 @@ function updateGraphPicker() {
     return item;
   });
   const actions = element("div", "map-actions");
-  const head = element("div", "map-actions-head");
-  head.append(element("div", "map-actions-label", "Actions"), element("span", "map-actions-line"));
   const actionList = element("div", "map-actions-list");
-  actions.append(head, actionList);
+  actions.append(element("span", "map-divider"), actionList);
   const actionIcons = {
     __rename__: ["M2.4 11.2 10 3.6a1.2 1.2 0 0 1 1.7 0l.5.5a1.2 1.2 0 0 1 0 1.7L4.6 13.4H2.4z", "M9.2 4.4l2.4 2.4"],
     __blank__: ["M2.6 4.2 6.4 8 2.6 11.8", "M8.2 4.2 12 8 8.2 11.8"],

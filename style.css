@@ -23,6 +23,7 @@
   --picker-h: 34px;
   --picker-w: 250px;
   --picker-font: 12px;
+  --shine-duration: 2.8s;
 }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; min-height: 360px; display: flex; flex-direction: column; overflow: hidden; }
@@ -208,10 +209,11 @@ button:disabled { opacity: .4; cursor: default; }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23000' stroke-width='1.15' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   transition: transform .2s ease;
 }
+.shine,
 .map-trigger:hover .map-line, .map-trigger:focus-visible .map-line, .map-menu.open .map-line {
   background-image: linear-gradient(90deg, #3a2c12, var(--accent) 24%, #fff6dc 50%, var(--accent) 76%, #3a2c12);
   background-size: 200% 100%;
-  animation: menu-shine 1.8s linear infinite;
+  animation: shine var(--shine-duration) linear infinite;
 }
 .map-menu.open .map-caret { transform: rotate(180deg); }
 .map-panel {
@@ -232,28 +234,13 @@ button:disabled { opacity: .4; cursor: default; }
   background: none; color: #fff; font-size: 11px; font-weight: 400; text-align: left;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.map-option:not(.map-action):hover, .map-option:not(.map-action):focus-visible,
-.map-action:hover .map-action-label, .map-action:focus-visible .map-action-label {
-  background-image: linear-gradient(90deg, #3a2c12, var(--accent) 24%, #fff6dc 50%, var(--accent) 76%, #3a2c12);
-  background-size: 200% 100%;
-  background-clip: text; -webkit-background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
-  animation: menu-shine 14s linear infinite;
-}
-.map-action {
-  display: flex; align-items: center; gap: 8px;
-}
+.map-option:hover:not(:disabled), .map-option:focus-visible:not(:disabled) { color: var(--accent); }
+.map-action { display: flex; align-items: center; gap: 8px; }
 .map-action-icon { flex: none; width: 12px; height: 12px; }
 .map-action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.map-option:disabled, .map-option:disabled:hover, .map-option:disabled:hover .map-action-label {
-  background: none; color: #fff; -webkit-text-fill-color: currentColor; opacity: .4; animation: none;
-}
-.map-actions { display: grid; margin-top: 6px; }
-.map-actions-head {
-  display: flex; align-items: center; gap: 8px; padding: 4px 10px 3px;
-  color: var(--accent); opacity: .5;
-}
-.map-actions-label { font: 400 11px/1.2 var(--serif); }
-.map-actions-line { flex: 1; height: 0.5px; background: currentColor; }
+.map-option:disabled, .map-option:disabled:hover { color: #fff; opacity: .4; }
+.map-actions { display: grid; margin-top: 4px; }
+.map-divider { height: 0.5px; margin: 4px 8px 5px; background: #8a8580; }
 .map-actions-list { display: grid; }
 .date-text {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 1px;
@@ -458,7 +445,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .pill-bubbles i:nth-child(6) { --x: 84%; --s: 3px; --t: 5.8s; --d: -2s; }
 .pill-bubbles i:nth-child(7) { --x: 93%; --s: 4px; --t: 7s; --d: -5s; }
 @keyframes pill-gleam { to { --pill-angle: 360deg; } }
-@keyframes menu-shine { to { background-position: 200% 0; } }
+@keyframes shine { to { background-position: 200% 0; } }
 @keyframes header-flow {
   0% { left: 0; width: 0; }
   40% { left: 0; width: 60%; }
@@ -475,7 +462,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   50% { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .header::after, .header #new-button::before, .map-line, .map-option, .map-action-label, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before { animation: none; }
+  .header::after, .header #new-button::before, .shine, .map-line, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before { animation: none; }
   .pill-bubbles i { opacity: .4; bottom: var(--s); }
 }
 .workspace-links { position: absolute; z-index: 1; bottom: 16px; left: 16px; display: flex; gap: 4px; align-items: center; }
