@@ -836,6 +836,8 @@ function edgeCurve(fromId, toId) {
         ` V ${pb.y - dir * r} Q ${turn} ${pb.y} ${turn + r} ${pb.y} H ${endX}`;
     return {
       path,
+      start: { x: startX, y: pa.y },
+      end: { x: endX, y: pb.y },
       midpoint: { x: (turn + endX) / 2, y: pb.y }
     };
   }
@@ -845,8 +847,47 @@ function edgeCurve(fromId, toId) {
   if (span <= 1) return { path: "", midpoint: { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 } };
   return {
     path: `M ${start.x} ${start.y} L ${end.x} ${end.y}`,
+    start, end,
     midpoint: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
   };
+}
+
+let shineAnims = [];
+let shineFrame;
+
+function paintShine(grad, a, b, t) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const x1 = a.x - dx + t * 2 * dx;
+  const y1 = a.y - dy + t * 2 * dy;
+  grad.setAttribute("x1", x1);
+  grad.setAttribute("y1", y1);
+  grad.setAttribute("x2", x1 + 2 * dx);
+  grad.setAttribute("y2", y1 + 2 * dy);
+}
+
+function ensureShineLoop() {
+  if (shineFrame !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const step = (now) => {
+    const t = (now / 2800) % 1;
+    for (const item of shineAnims) {
+      if (item.a && item.b) paintShine(item.grad, item.a, item.b, t);
+    }
+    shineFrame = requestAnimationFrame(step);
+  };
+  shineFrame = requestAnimationFrame(step);
+}
+
+function makeShineGradient() {
+  const grad = svg("linearGradient", {
+    class: "edge-gleam-gradient",
+    gradientUnits: "userSpaceOnUse",
+    spreadMethod: "repeat"
+  });
+  for (const [offset, color] of [
+    ["0", "#3a2c12"], [".24", "#e0bd73"], [".5", "#fff6dc"], [".76", "#e0bd73"], ["1", "#3a2c12"]
+  ]) grad.append(svg("stop", { offset, "stop-color": color }));
+  return grad;
 }
 
 function ringPoints(radius) {
@@ -913,9 +954,13 @@ function updateEdge(edge) {
   if (entry.shine) {
     const parent = entry.shine.dataset.from;
     const child = parent === from ? to : from;
-    const gleam = edgeCurve(parent, child).path;
-    entry.shine.setAttribute("d", gleam);
-    entry.band?.setAttribute("d", gleam);
+    const gleam = edgeCurve(parent, child);
+    entry.shine.setAttribute("d", gleam.path);
+    if (entry.gleam && gleam.start && gleam.end) {
+      entry.gleam.a = gleam.start;
+      entry.gleam.b = gleam.end;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) paintShine(entry.gleam.grad, gleam.start, gleam.end, .2);
+    }
   }
   if (entry.label) {
     entry.label.setAttribute("x", curve.midpoint.x);
@@ -953,6 +998,8 @@ function buildScene(outgoing) {
 
   edgeViews.clear();
   incidentViews.clear();
+  shineAnims = [];
+  $("#lines defs").querySelectorAll(".edge-gleam-gradient").forEach((node) => node.remove());
   const currentEdges = edgesFromArche(graph.current);
   const completed = new Set(visible.filter((node) => node.complete).map((node) => node.id));
   const titles = new Map(visible.map((node) => [node.id, node.title]));
@@ -965,12 +1012,16 @@ function buildScene(outgoing) {
     });
     strokes.push(path);
     let shine;
-    let band;
+    let gleam;
     if (currentEdges.has(edge)) {
-      band = svg("path", { class: "edge-shine-band", pathLength: "100" });
-      shine = svg("path", { class: "edge-shine", pathLength: "100" });
-      band.dataset.from = shine.dataset.from = currentEdges.get(edge);
-      strokes.push(band, shine);
+      const grad = makeShineGradient();
+      grad.id = `edge-gleam-${shineAnims.length}`;
+      $("#lines defs").append(grad);
+      shine = svg("path", { class: "edge-shine", stroke: `url(#${grad.id})` });
+      shine.dataset.from = currentEdges.get(edge);
+      gleam = { grad };
+      shineAnims.push(gleam);
+      strokes.push(shine);
     }
     let hit;
     if (!shortcut && !readOnlyTree()) {
@@ -992,13 +1043,14 @@ function buildScene(outgoing) {
       label.textContent = options.label;
       strokes.push(label);
     }
-    edgeViews.set(edge, { path, hit, label, shine, band });
+    edgeViews.set(edge, { path, hit, label, shine, gleam });
     for (const id of [from, to]) {
       if (!incidentViews.has(id)) incidentViews.set(id, []);
       incidentViews.get(id).push(edge);
     }
     updateEdge(edge);
   }
+  ensureShineLoop();
   lines.replaceChildren(...strokes);
   for (const [id, card] of cards) {
     positionCard(id);
