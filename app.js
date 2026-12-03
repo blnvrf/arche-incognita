@@ -214,6 +214,7 @@ function normalizeWorkspace(state, parseGraph) {
       ? state.activeGraphId : graphs[0].id,
     minorTasks: readCollection(state?.minorTasks, true),
     tapEntries: readCollection(state?.tapEntries, false),
+    hideCompletedTasks: state?.hideCompletedTasks === true || undefined,
     view: Object.hasOwn(VIEWS, state.view) ? state.view : "tree",
     previousMaps: Array.isArray(state.previousMaps?.maps) ? state.previousMaps : undefined
   };
@@ -643,11 +644,7 @@ function refreshGraph() {
     selected = null;
     drawerMode = null;
   }
-  const hide = !!graph.hideCompleted;
-  const toggleLabel = hide ? "Show completed events" : "Hide completed events";
-  completedToggle.setAttribute("aria-label", toggleLabel);
-  completedToggle.setAttribute("aria-pressed", hide);
-  completedToggle.title = toggleLabel;
+  syncCompletedToggle();
   if (drawerMode === "edge" && !visibleEdges.includes(selectedEdge)) {
     drawerMode = null;
     selectedEdge = null;
@@ -2303,6 +2300,69 @@ function collectionDragHandle(card, grid, entry) {
   return handle;
 }
 
+function visibleMinorTasks() {
+  const entries = workspace.minorTasks;
+  return workspace.hideCompletedTasks ? entries.filter((entry) => !entry.complete) : entries;
+}
+
+function swapMinorTasks(entry, other) {
+  const entries = workspace.minorTasks;
+  const from = entries.indexOf(entry);
+  const to = entries.indexOf(other);
+  if (from < 0 || to < 0 || from === to) return;
+  [entries[from], entries[to]] = [entries[to], entries[from]];
+  save();
+  renderCollection();
+  collection.querySelector(`[data-id="${CSS.escape(entry.id)}"] .collection-drag`)?.focus();
+}
+
+function minorSwapHandle(card, entry) {
+  const handle = button("⠿", "collection-drag");
+  handle.title = "Drag to swap with another task, or use the arrow keys";
+  handle.setAttribute("aria-label", `Move ${entry.title}`);
+  let drag;
+  const markTarget = (event) => {
+    const hit = document.elementsFromPoint(event.clientX, event.clientY)
+      .map((node) => node.closest?.(".collection-card"))
+      .find((item) => item && item !== card);
+    for (const item of collection.querySelectorAll(".collection-card")) {
+      item.classList.toggle("swap-target", item === hit);
+    }
+    return hit;
+  };
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || drag) return;
+    drag = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== drag?.pointer) return;
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return;
+    drag.moved = true;
+    card.classList.add("dragging");
+    markTarget(event);
+  });
+  const finish = (event) => {
+    if (event.pointerId !== drag?.pointer) return;
+    const hit = drag.moved ? markTarget(event) : null;
+    card.classList.remove("dragging");
+    for (const item of collection.querySelectorAll(".collection-card")) item.classList.remove("swap-target");
+    drag = null;
+    if (event.type === "pointerup" && hit) swapMinorTasks(entry, workspace.minorTasks.find((item) => item.id === hit.dataset.id));
+  };
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) handle.addEventListener(type, finish);
+  const step = new Map([["ArrowLeft", -1], ["ArrowUp", -1], ["ArrowRight", 1], ["ArrowDown", 1]]);
+  handle.addEventListener("keydown", (event) => {
+    const toward = step.get(event.key);
+    if (!toward) return;
+    event.preventDefault();
+    const shown = visibleMinorTasks();
+    const other = shown[shown.indexOf(entry) + toward];
+    if (other) swapMinorTasks(entry, other);
+  });
+  return handle;
+}
+
 function renderCollection() {
   const view = workspace.view;
   const { name, key } = VIEWS[view];
@@ -2310,46 +2370,78 @@ function renderCollection() {
   if (!key) return;
   collection.setAttribute("aria-label", name);
   const entries = workspace[key];
-  if (!entries.length) {
-    collection.append(element("p", "collection-empty", view === "minor"
-      ? "Add a task you want to remember." : "Add a trigger or goal and what to do when it comes up."));
+  const shown = view === "minor" ? visibleMinorTasks() : entries;
+  if (!shown.length) {
+    collection.append(element("p", "collection-empty", !entries.length
+      ? (view === "minor" ? "Add a task you want to remember." : "Add a trigger or goal and what to do when it comes up.")
+      : "Completed tasks are hidden."));
+    placeBoardScroll();
     return;
   }
   const grid = element("div", "collection-grid");
-  for (const entry of entries) {
+  for (const entry of shown) {
     const card = element("article", "collection-card");
-    const actions = element("div", "collection-actions");
-    actions.append(iconButton("edit", `Edit ${entry.title}`, () => openCollectionEditor(view, entry)),
-      iconButton("delete", `Delete ${entry.title}`, () => deleteCollectionEntry(view, entry), "quiet danger"));
+    card.dataset.id = entry.id;
+    const edit = iconButton("edit", `Edit ${entry.title}`, () => openCollectionEditor(view, entry));
+    const remove = iconButton("delete", `Delete ${entry.title}`, () => deleteCollectionEntry(view, entry), "quiet danger");
     if (view === "minor") {
-      const head = element("div", "collection-card-head");
       const check = iconButton("complete", "", () => {
         entry.complete = !entry.complete;
-        updateCompletion();
         save();
-      }, "quiet success");
-      function updateCompletion() {
-        const label = `${entry.complete ? "Reopen" : "Complete"} ${entry.title}`;
-        check.setAttribute("aria-label", label);
-        check.setAttribute("aria-pressed", entry.complete);
-        check.title = label;
-        card.classList.toggle("completed", entry.complete);
-      }
-      updateCompletion();
-      head.append(element("h2", "", entry.title), check);
-      card.append(head);
+        renderCollection();
+      }, "quiet");
+      const label = `${entry.complete ? "Reopen" : "Clear"} ${entry.title}`;
+      check.setAttribute("aria-label", label);
+      check.setAttribute("aria-pressed", entry.complete);
+      check.title = label;
+      card.classList.toggle("completed", entry.complete);
+      card.append(element("h2", "", entry.title));
       if (entry.description) card.append(element("p", "", entry.description));
-      card.append(actions);
+      const actions = element("div", "task-actions");
+      const end = element("div", "task-actions-end");
+      end.append(edit, remove);
+      actions.append(check, end);
+      card.append(actions, minorSwapHandle(card, entry));
     } else {
+      const actions = element("div", "collection-actions");
+      actions.append(edit, remove);
       const details = element("details");
       details.append(element("summary", "", entry.title), element("p", "", entry.description), actions);
-      card.append(details);
+      card.append(details, collectionDragHandle(card, grid, entry));
+      positionCollectionCard(card, entry.placement);
     }
-    card.append(collectionDragHandle(card, grid, entry));
-    positionCollectionCard(card, entry.placement);
     grid.append(card);
   }
+  grid.addEventListener("scroll", placeBoardScroll, { passive: true });
   collection.append(grid);
+  placeBoardScroll();
+}
+
+function placeBoardScroll() {
+  const bar = $("#board-scroll");
+  const minor = workspace.view === "minor" && !mobileLayout.matches;
+  bar.hidden = !minor;
+  if (!minor) return;
+  const map = $("#map").getBoundingClientRect();
+  const tap = $("#tap-view").getBoundingClientRect();
+  const eye = completedToggle.getBoundingClientRect();
+  if (!tap.width || !eye.width) return;
+  bar.style.left = `${tap.right - map.left + 14}px`;
+  bar.style.right = `${map.right - eye.left + 14}px`;
+  const grid = collection.querySelector(".collection-grid");
+  const max = grid ? grid.scrollWidth - grid.clientWidth : 0;
+  bar.style.setProperty("--scroll", max > 1 ? String(grid.scrollLeft / max) : "0");
+}
+
+function syncCompletedToggle() {
+  const minor = workspace.view === "minor";
+  const hide = minor ? !!workspace.hideCompletedTasks : !!graph.hideCompleted;
+  const toggleLabel = hide
+    ? (minor ? "Show completed tasks" : "Show completed events")
+    : (minor ? "Hide completed tasks" : "Hide completed events");
+  completedToggle.setAttribute("aria-label", toggleLabel);
+  completedToggle.setAttribute("aria-pressed", hide);
+  completedToggle.title = toggleLabel;
 }
 
 function closeMapMenu() {
@@ -2651,8 +2743,14 @@ function updateView() {
   newButton.hidden = false;
   $("#details-button").hidden = !tree && !mobileLayout.matches;
   mobileZoom.hidden = !tree;
-  $("#fit").hidden = completedToggle.hidden = linearToggle.hidden = !tree;
-  $("#map-controls").hidden = !tree;
+  const minor = view === "minor";
+  if (minor) closeMapMenu();
+  $("#zoom-out").hidden = $("#zoom-in").hidden = $("#zoom-reset").hidden = !tree;
+  $("#zoom-level").closest("label").hidden = !tree;
+  $("#fit").hidden = linearToggle.hidden = !tree;
+  completedToggle.hidden = !(tree || minor);
+  $("#map-controls").hidden = !(tree || minor);
+  syncCompletedToggle();
   $("#gains-summary").hidden = !tree;
   $("#date-filter").hidden = !tree;
   renderDateLabel();
@@ -2949,6 +3047,13 @@ function centerOnArche() {
 $("#zoom-reset").addEventListener("click", centerOnArche);
 mobileZoom.addEventListener("click", centerOnArche);
 completedToggle.addEventListener("click", () => {
+  if (workspace.view === "minor") {
+    workspace.hideCompletedTasks = !workspace.hideCompletedTasks || undefined;
+    save();
+    syncCompletedToggle();
+    renderCollection();
+    return;
+  }
   graph.hideCompleted = !graph.hideCompleted;
   if (graph.hideCompleted) {
     for (const node of graph.nodes) {
@@ -3054,7 +3159,10 @@ mobileMenu.addEventListener("click", (event) => {
   }
 }, { capture: true });
 mobileLayout.addEventListener?.("change", updateResponsiveControls);
-addEventListener("resize", fitCurrentPill);
+addEventListener("resize", () => {
+  fitCurrentPill();
+  placeBoardScroll();
+});
 document.fonts?.ready.then(fitCurrentPill);
 updateResponsiveControls();
 
