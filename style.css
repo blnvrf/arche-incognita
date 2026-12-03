@@ -115,7 +115,7 @@ button:disabled { opacity: .4; cursor: default; }
 #lines, .nodes { position: absolute; width: 100%; height: 100%; inset: 0; pointer-events: none; overflow: visible; }
 .nodes { isolation: isolate; }
 .ring, .radial-guide { vector-effect: non-scaling-stroke; }
-#map-artwork { opacity: .06; }
+#map-artwork { opacity: .112; }
 .glow-center { stop-color: #242424; }
 .glow-mid { stop-color: #161616; }
 .glow-edge { stop-color: #0b0b0b; }
@@ -133,7 +133,7 @@ button:disabled { opacity: .4; cursor: default; }
 .map.linear .node:not(.anchor) .node-body { cursor: pointer; }
 .node { position: absolute; left: 0; top: 0; width: 185px; height: 63px; transform-origin: center; pointer-events: auto; user-select: none; }
 .node.anchor { width: 125px; height: 48px; }
-.node.completed { opacity: .28; }
+.node.completed { opacity: .44; filter: grayscale(1); }
 .node.locked { opacity: .48; }
 .node.locked.selected { opacity: .70; }
 .node-body {
@@ -164,11 +164,6 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .node:hover .node-body::after, .node.target .node-body::after {
   background: radial-gradient(120% 90% at 50% 120%, #6a5220, #16120c 60%);
-}
-.node.completed .node-body::after,
-.node.completed:hover .node-body::after,
-.node.completed.target .node-body::after {
-  background: radial-gradient(120% 90% at 50% 130%, #c9a15a, #5c4320 58%);
 }
 .node:not(.anchor):not(.current):is(:hover, .target, .selected) .node-body::before { background: var(--accent); }
 .node.anchor .node-body::before, .node.current .node-body::before {
