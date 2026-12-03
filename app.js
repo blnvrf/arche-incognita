@@ -52,10 +52,10 @@ const editDialog = $("#edit-dialog");
 const editForm = $("#edit-form");
 const KEY = "orbit.task-map.v1";
 const ROOT = "anchor";
-const CARD_WIDTH = 156;
-const CARD_HEIGHT = 60;
+const CARD_WIDTH = 125;
+const CARD_HEIGHT = 48;
 const EVENT_WIDTH = 185;
-const EVENT_HEIGHT = 74;
+const EVENT_HEIGHT = 63;
 const FIRST_RING_RADIUS = 205;
 const RING_GAP = 360;
 const FOG_GAP = RING_GAP * .75;
@@ -744,7 +744,6 @@ function makeCard(node, blocker, hasBranch) {
   const caption = element("span", "node-caption");
   caption.append(element("strong", "", node.title));
   if (node.id !== ROOT) {
-    if (node.description) caption.append(element("span", "node-blurb", node.description));
     const meta = element("span", "node-meta");
     if (node.recurring) {
       const count = node.completionCount ?? 0;
@@ -806,14 +805,59 @@ function unproject(x, y) {
   return { x: x * (1 - worldY * depth), y: worldY };
 }
 
-function rim(point, control, extra = 0, box = { width: CARD_WIDTH, height: CARD_HEIGHT }) {
-  const dx = control.x - point.x;
-  const dy = control.y - point.y;
-  const ratio = Math.min(
-    (box.width / 2 - 2 + extra) / Math.abs(dx),
-    (box.height / 2 + extra) / Math.abs(dy)
-  );
-  return { x: point.x + dx * ratio, y: point.y + dy * ratio };
+// Straight sides of #node-outline, in fractions of the card around its center.
+const NODE_OUTLINE = [
+  [-0.41, -0.5], [0.41, -0.5], [0.472, -0.32], [0.49, 0.32],
+  [0.41, 0.5], [-0.41, 0.5], [-0.49, 0.32], [-0.472, -0.32]
+];
+
+function rayHit(dx, dy, polygon) {
+  let best = Infinity;
+  let hit = null;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const ex = b[0] - a[0];
+    const ey = b[1] - a[1];
+    const denom = dx * ey - dy * ex;
+    if (Math.abs(denom) < 1e-8) continue;
+    const t = (a[0] * ey - a[1] * ex) / denom;
+    const u = (a[0] * dy - a[1] * dx) / denom;
+    if (t > 0 && u >= 0 && u <= 1 && t < best) {
+      best = t;
+      hit = { x: dx * t, y: dy * t };
+    }
+  }
+  return hit;
+}
+
+function capsuleHit(dx, dy, box) {
+  const radius = box.height / 2;
+  const cap = box.width / 2 - radius;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  if (Math.abs(uy) > 1e-6) {
+    const t = Math.sign(uy) * radius / uy;
+    const x = t * ux;
+    if (t > 0 && Math.abs(x) <= cap) return { x, y: t * uy };
+  }
+  const cx = (Math.sign(ux) || 1) * cap;
+  const b = -2 * cx * ux;
+  const c = cx * cx - radius * radius;
+  const disc = Math.max(0, b * b - 4 * c);
+  const root = Math.sqrt(disc);
+  const t = Math.max(...[(-b - root) / 2, (-b + root) / 2].filter((value) => value > 0));
+  return { x: ux * t, y: uy * t };
+}
+
+function shapePoint(center, toward, box, pill) {
+  const dx = toward.x - center.x;
+  const dy = toward.y - center.y;
+  const hit = pill
+    ? capsuleHit(dx, dy, box)
+    : rayHit(dx, dy, NODE_OUTLINE.map(([x, y]) => [x * box.width, y * box.height]));
+  return hit ? { x: center.x + hit.x, y: center.y + hit.y } : center;
 }
 
 function edgeCurve(fromId, toId) {
@@ -824,8 +868,8 @@ function edgeCurve(fromId, toId) {
   if (Math.hypot(pb.x - pa.x, pb.y - pa.y) < 1) return { path: "", midpoint: pa };
   if (linearView && pb.x - pa.x >= COLUMN_GAP / 2) {
     // Elbow: out of the source's right side, turn in the gap before the target column.
-    const startX = pa.x + fromBox.width / 2;
-    const endX = pb.x - toBox.width / 2;
+    const startX = pa.x + (fromId === ROOT ? fromBox.width / 2 : fromBox.width * 0.49);
+    const endX = pb.x - (toId === ROOT ? toBox.width / 2 : toBox.width * 0.49);
     const turn = endX - (COLUMN_GAP - toBox.width) / 2;
     const rise = pb.y - pa.y;
     const r = Math.min(12, Math.abs(rise) / 2, turn - startX, endX - turn);
@@ -841,8 +885,8 @@ function edgeCurve(fromId, toId) {
       midpoint: { x: (turn + endX) / 2, y: pb.y }
     };
   }
-  const start = rim(pa, pb, 0, fromBox);
-  const end = rim(pb, pa, 2, toBox);
+  const start = shapePoint(pa, pb, fromBox, fromId === ROOT);
+  const end = shapePoint(pb, pa, toBox, toId === ROOT);
   const span = (end.x - start.x) * (pb.x - pa.x) + (end.y - start.y) * (pb.y - pa.y);
   if (span <= 1) return { path: "", midpoint: { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 } };
   return {
@@ -950,7 +994,6 @@ function updateEdge(edge) {
   const [from, to] = edge;
   const curve = edgeCurve(from, to);
   entry.path.setAttribute("d", curve.path);
-  entry.hit?.setAttribute("d", curve.path);
   if (entry.shine) {
     const parent = entry.shine.dataset.from;
     const child = parent === from ? to : from;
@@ -1002,13 +1045,11 @@ function buildScene(outgoing) {
   $("#lines defs").querySelectorAll(".edge-gleam-gradient").forEach((node) => node.remove());
   const currentEdges = edgesFromArche(graph.current);
   const completed = new Set(visible.filter((node) => node.complete).map((node) => node.id));
-  const titles = new Map(visible.map((node) => [node.id, node.title]));
   for (const edge of visibleEdges) {
     const [from, to, options] = edge;
-    const active = highlighted.has(edge) || edge === selectedEdge;
     const shortcut = mapTopology.shortcuts.has(edge);
     const path = svg("path", {
-      class: `edge${shortcut ? " shortcut" : ""}${active ? " active" : ""}${completed.has(from) || completed.has(to) ? " completed" : ""}`
+      class: `edge${shortcut ? " shortcut" : ""}${completed.has(from) || completed.has(to) ? " completed" : ""}`
     });
     strokes.push(path);
     let shine;
@@ -1023,27 +1064,13 @@ function buildScene(outgoing) {
       shineAnims.push(gleam);
       strokes.push(shine);
     }
-    let hit;
-    if (!shortcut && !readOnlyTree()) {
-      hit = svg("path", {
-        class: "edge-hit", role: "button", tabindex: "0",
-        "aria-label": `Edit dependency from ${titles.get(from)} to ${titles.get(to)}`
-      });
-      hit.addEventListener("click", () => { if (!suppressClick) chooseEdge(edge); });
-      hit.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        chooseEdge(edge);
-      });
-      strokes.push(hit);
-    }
     let label;
     if (options?.label) {
       label = svg("text", { class: "edge-label" });
       label.textContent = options.label;
       strokes.push(label);
     }
-    edgeViews.set(edge, { path, hit, label, shine, gleam });
+    edgeViews.set(edge, { path, label, shine, gleam });
     for (const id of [from, to]) {
       if (!incidentViews.has(id)) incidentViews.set(id, []);
       incidentViews.get(id).push(edge);
@@ -1354,11 +1381,10 @@ function renderDrawer() {
     const other = getNode(from === node.id ? to : from);
     const row = element("div", "connection-row");
     const label = `${from === node.id ? "→" : "←"} ${other.title}${other.complete ? " (completed)" : ""}`;
-    const edit = button("Edit dependencies", "button quiet", () => chooseEdge(edge));
     const details = element("div");
     details.append(button(label, "text-button", () => choose(other.id)));
     if (edge[2]?.label) details.append(element("small", "connection-label", edge[2].label));
-    row.append(details, edit);
+    row.append(details);
     section.append(row);
   }
   if (!incident.length) section.append(element("p", "", "No connections yet."));
@@ -2919,7 +2945,7 @@ for (const type of ["touchend", "touchcancel"]) {
 }
 
 viewport.addEventListener("pointerdown", (event) => {
-  if (workspace.view === "tree" && !event.target.closest(".node, .edge-hit")) startGesture(event, "pan");
+  if (workspace.view === "tree" && !event.target.closest(".node")) startGesture(event, "pan");
 });
 window.addEventListener("pointermove", queueGesture);
 window.addEventListener("pointerup", finishGesture);
