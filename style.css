@@ -25,7 +25,6 @@
   --picker-font: 12px;
   --shine-duration: 2.8s;
   --nav-h: 48px;
-  --node-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.38'/%3E%3C/svg%3E");
 }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; min-height: 360px; display: flex; flex-direction: column; overflow: hidden; }
@@ -161,19 +160,10 @@ button:disabled { opacity: .4; cursor: default; }
 .node-body::before { inset: 0; background: var(--map-border); }
 .node-body::after {
   inset: 1.5px;
-  background-color: #0c0a07;
-  background-image:
-    var(--node-grain),
-    radial-gradient(92% 80% at 50% 36%, #0c0a07 0%, rgba(12, 10, 7, .72) 42%, transparent 70%),
-    linear-gradient(to top, #4a3816 0%, #2a1c0c 8%, #0c0a07 24%);
-  background-size: 160px 160px, auto, auto;
-  background-blend-mode: overlay, normal, normal;
+  background: radial-gradient(120% 90% at 50% 130%, #4a3816, #0c0a07 58%);
 }
 .node:hover .node-body::after, .node.target .node-body::after {
-  background-image:
-    var(--node-grain),
-    radial-gradient(92% 80% at 50% 32%, #16120c 0%, rgba(22, 18, 12, .5) 42%, transparent 70%),
-    linear-gradient(to top, #6a5220 0%, #3a2c12 10%, #0c0a07 28%);
+  background: radial-gradient(120% 90% at 50% 120%, #6a5220, #16120c 60%);
 }
 .node:not(.anchor):not(.current):is(:hover, .target, .selected) .node-body::before { background: var(--accent); }
 .node.anchor .node-body::before, .node.current .node-body::before {
