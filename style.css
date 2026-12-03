@@ -470,9 +470,9 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 12px 2px 2px;
-  border-radius: 8px;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border-radius: 16px;
   overflow: auto;
   scrollbar-width: none;
 }
@@ -483,20 +483,19 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   background: color-mix(in srgb, var(--accent) 46%, #3a2c12);
 }
 .map[data-view="minor"] .collection-card::after {
-  inset: 1.5px;
+  inset: 1px;
   background: radial-gradient(120% 90% at 50% 130%, #4a3816, #0c0a07 58%);
 }
 .map[data-view="minor"] .collection-card.swap-target::before { background: var(--accent); }
 .map[data-view="minor"] .collection-card.dragging { opacity: .72; }
 .map[data-view="minor"] .collection-card h2 {
   margin: 0;
-  padding: 0 22px 0 10px;
+  padding-right: 22px;
   font: 400 16px/1.2 var(--serif);
   color: var(--highlight);
 }
 .map[data-view="minor"] .collection-card p {
   margin: 0;
-  padding: 0 10px 0 10px;
   color: var(--secondary-text);
   font: 400 13px/1.45 "Rethink Sans", sans-serif;
 }
@@ -504,31 +503,49 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .map[data-view="minor"] .collection-card.completed h2 { color: var(--muted); text-decoration: line-through; }
 .map[data-view="minor"] .task-actions {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-top: auto;
   padding-top: 4px;
 }
-.map[data-view="minor"] .task-actions-end { display: flex; align-items: center; gap: 2px; margin: 0 2px 2px 0; }
+.map[data-view="minor"] .task-actions-end { display: flex; align-items: center; gap: 6px; }
 .map[data-view="minor"] .task-check {
-  width: 22px;
-  height: 22px;
+  position: relative;
+  isolation: isolate;
+  width: 26px;
+  height: 26px;
   min-height: 0;
   margin: 0;
   padding: 0;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 48%, #3a2c12);
+  border: 0;
   border-radius: 50%;
-  background: radial-gradient(120% 90% at 50% 130%, #4a3816, #0c0a07 58%);
+  background: none;
   color: var(--highlight);
 }
-.map[data-view="minor"] .task-check svg { width: 12px; height: 12px; }
-.map[data-view="minor"] .task-check:hover,
-.map[data-view="minor"] .task-check[aria-pressed="true"] {
-  color: var(--ink);
-  background: var(--accent);
-  border-color: var(--accent);
+.map[data-view="minor"] .task-check::before,
+.map[data-view="minor"] .task-check::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  pointer-events: none;
 }
+.map[data-view="minor"] .task-check::before {
+  inset: 0;
+  z-index: -2;
+  background: conic-gradient(from var(--pill-angle), #3a2c12 0deg, var(--accent) 28deg, #fff6dc 52deg, var(--accent) 78deg, #3a2c12 130deg, #140e06 230deg, #3a2c12 360deg);
+  animation: pill-gleam 6.5s linear infinite;
+}
+.map[data-view="minor"] .task-check::after {
+  inset: 1.5px;
+  z-index: -1;
+  background: radial-gradient(120% 90% at 50% 130%, #4a3816, #0c0a07 58%);
+}
+.map[data-view="minor"] .task-check svg { position: relative; z-index: 1; width: 13px; height: 13px; }
+.map[data-view="minor"] .task-check:hover,
+.map[data-view="minor"] .task-check[aria-pressed="true"] { color: var(--ink); background: none; }
+.map[data-view="minor"] .task-check:hover::after,
+.map[data-view="minor"] .task-check[aria-pressed="true"]::after { background: var(--accent); }
 .map[data-view="minor"] .task-actions-end .icon-button {
   width: auto;
   height: auto;
@@ -647,7 +664,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   50% { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .header #new-button::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill { animation: none; }
+  .header #new-button::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill, .map[data-view="minor"] .task-check::before { animation: none; }
   .pill-bubbles i { opacity: .4; bottom: var(--s); }
 }
 .workspace-links { position: absolute; z-index: 1; bottom: 16px; left: 16px; display: flex; gap: 4px; align-items: center; }
