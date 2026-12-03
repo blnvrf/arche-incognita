@@ -1046,13 +1046,14 @@ function buildScene(outgoing) {
   const currentEdges = edgesFromArche(graph.current);
   const completed = new Set(visible.filter((node) => node.complete).map((node) => node.id));
   const locked = new Set(visible.filter((node) => taskBlocker(node)).map((node) => node.id));
-  const openNode = (id) => id === ROOT || (!completed.has(id) && !locked.has(id));
   for (const edge of visibleEdges) {
     const [from, to, options] = edge;
     const shortcut = mapTopology.shortcuts.has(edge);
-    const gray = !openNode(from) && !openNode(to);
+    const bothDone = completed.has(from) && completed.has(to);
+    const intoLocked = locked.has(to) && !bothDone;
+    const tone = bothDone || (locked.has(from) && completed.has(to)) ? " gray" : intoLocked ? " to-locked" : "";
     const path = svg("path", {
-      class: `edge${shortcut ? " shortcut" : ""}${gray ? " gray" : ""}`
+      class: `edge${shortcut ? " shortcut" : ""}${tone}`
     });
     strokes.push(path);
     let shine;
