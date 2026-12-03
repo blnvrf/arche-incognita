@@ -403,7 +403,16 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   --board-tint: color-mix(in srgb, color-mix(in srgb, var(--map-color) 19%, #030303) 70%, transparent);
   background: linear-gradient(var(--board-tint), var(--board-tint)), var(--board-art) var(--board-art-position, center) / cover no-repeat #000;
 }
-.map[data-view="minor"] .viewport { --board-art: url("minor-artwork.webp"); --board-art-position: center top; }
+.map[data-view="minor"] .viewport { background: #000; }
+.map[data-view="minor"] .viewport::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("minor-artwork.webp") center / cover no-repeat;
+  opacity: .112;
+  filter: url(#artwork-grain);
+  pointer-events: none;
+}
 .map[data-view="tap"] .viewport { --board-art: url("tap-artwork.webp"); }
 .collection {
   position: absolute;
