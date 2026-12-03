@@ -248,7 +248,6 @@ let workspace = loadWorkspace();
 const activeMonth = () => workspace.graphs.find(({ id }) => id === workspace.activeGraphId);
 const graphRanges = new Map();
 let dateRange = null;
-const readOnlyTree = () => !!dateRange;
 let graph = displayedGraph();
 let anchor = mapAnchor();
 let selectedEdge = null;
@@ -292,20 +291,7 @@ function mapAnchor() {
 }
 
 function displayedGraph() {
-  const tree = activeMonth().tree;
-  if (!dateRange) return tree;
-  const nodes = tree.nodes.filter((node) => node.createdAt < dateRange.end).map((node) => {
-    const history = (node.completions ?? []).filter(({ at }) => at < dateRange.end);
-    return {
-      ...node, collapsed: false, mapVisibility: undefined,
-      complete: history.at(-1)?.complete ?? false,
-      undatedCompletion: !history.length && node.complete && !node.completions?.length,
-      completionCount: history.filter(({ complete }) => complete).length
-    };
-  });
-  const ids = new Set([ROOT, ...nodes.map((node) => node.id)]);
-  const edges = tree.edges.filter(([from, to]) => ids.has(from) && ids.has(to));
-  return { nodes, edges, anchor: tree.anchor, hideCompleted: tree.hideCompleted };
+  return activeMonth().tree;
 }
 
 function eventDate(at) {
@@ -733,7 +719,7 @@ function makeCard(node, blocker, hasBranch) {
   card.classList.toggle("current", graph.current === node.id);
   card.classList.toggle("completed", !!node.complete);
   card.classList.toggle("locked", !!blocker);
-  card.classList.toggle("has-branch", hasBranch && !readOnlyTree());
+  card.classList.toggle("has-branch", hasBranch);
   const body = button("", "node-body", () => {
     if (suppressClick) return;
     if (connectionSource) {
@@ -761,7 +747,6 @@ function makeCard(node, blocker, hasBranch) {
   body.append(caption);
   body.title = node.complete ? `${node.title} (completed)` : blocker ? `${node.title} · Locked by ${blocker.title}` : node.title;
   card.append(body);
-  if (readOnlyTree()) return card;
   if (node.id !== ROOT && !linearView) body.addEventListener("pointerdown", (event) => startGesture(event, "move", node.id));
   const port = button("+", "port", () => {
     if (suppressClick) return;
@@ -1197,7 +1182,7 @@ function choose(id) {
   const node = getNode(id);
   if (!node) return;
   const hiddenEvent = isHiddenFromMap(node);
-  if (!hiddenEvent && !readOnlyTree()) revealBranch(id);
+  if (!hiddenEvent) revealBranch(id);
   selected = id;
   selectedEdge = null;
   drawerMode = "node";
@@ -1330,21 +1315,6 @@ function renderDrawer() {
   }
   drawer.append(element("p", "money-detail", node.createdAt === undefined
     ? "Event date unknown" : `Event date · ${(node.id === ROOT ? originDateLabel : dateLabel).format(node.createdAt)}`));
-  if (readOnlyTree()) {
-    if (node.id !== ROOT) {
-      const time = element("p", "money-detail");
-      time.append(element("span", "", "Tracked time · "), element("span", "timer-clock", formatTime(timeTotal(node))));
-      drawer.append(time);
-      if (dateRange) renderRangedTimeLog(node);
-      renderCompletionHistory(node);
-      drawer.append(button("Open live event", "button quiet", () => {
-        graphRanges.delete(workspace.activeGraphId);
-        resetMapView();
-        choose(node.id);
-      }));
-    }
-    return;
-  }
   drawer.append(button("＋ Add connected event", "button quiet add-connected", () => openForm(null, node.id)));
   const actions = element("div", "drawer-actions");
   actions.append(iconButton("edit", "Edit event", () => openForm(node)));
@@ -1556,7 +1526,7 @@ function enforceTaskLocks() {
 }
 
 function activeTimer() {
-  return graph.nodes.find((node) => node.startedAt && (dateRange ? node.startedAt < dateRange.end : !node.complete));
+  return graph.nodes.find((node) => node.startedAt && !node.complete);
 }
 
 function setCurrent(node) {
@@ -1618,7 +1588,7 @@ function updateMapSummary(now = Date.now()) {
     gainsTotal.classList.toggle("money-positive", net > 0);
     gainsTotal.classList.toggle("money-negative", net < 0);
   }
-  const current = readOnlyTree() || workspace.view !== "tree" ? null : activeTimer() ?? getNode(graph.current);
+  const current = workspace.view !== "tree" ? null : activeTimer() ?? getNode(graph.current);
   const label = current?.title ?? "";
   currentEventId = current?.id ?? null;
   if (currentEventName.textContent !== label) {
@@ -1743,14 +1713,10 @@ function updateTimerDisplay() {
   if (!node) return;
   const now = Date.now();
   updateMapSummary(now);
-  if (readOnlyTree()) {
-    for (const running of graph.nodes) {
-      if (running.startedAt) updateCardEarnings(running, now);
-    }
-  } else updateCardEarnings(node, now);
+  updateCardEarnings(node, now);
   const finance = drawerMode === "details" ? drawer.querySelector(".finance-details") : null;
   if (finance && finance.dataset.liveEarnings !== liveEarningsKey(now)) renderFinancialDetails(finance, now);
-  const focused = readOnlyTree() ? getNode(selected) : node;
+  const focused = node;
   if (!focused?.startedAt || selected !== focused.id) return;
   const clock = drawer.querySelector(".timer-clock");
   const display = formatTime(timeTotal(focused, now));
@@ -1791,23 +1757,6 @@ function editLog(node, entry) {
       renderDrawer();
     }
   });
-}
-
-function renderRangedTimeLog(node) {
-  const logs = (node.logs ?? []).filter((entry) => timeEntryDuration(entry) > 0).sort((a, b) => b.at - a.at);
-  if (!logs.length) return;
-  const section = element("section", "drawer-section");
-  section.append(element("h3", "", "Time log in range"));
-  for (const entry of logs) {
-    const row = element("div", "log-row");
-    const details = element("div");
-    details.append(element("strong", "", formatTime(timeEntryDuration(entry))),
-      element("small", "", logDateLabel.format(entry.at)));
-    if (entry.note) details.append(element("small", "", entry.note));
-    row.append(details);
-    section.append(row);
-  }
-  drawer.append(section);
 }
 
 function renderTime(node, blocker) {
@@ -1900,11 +1849,11 @@ function editCompletionDate(node, entry) {
 function renderCompletionHistory(node) {
   const section = element("section", "drawer-section completion-history");
   section.append(element("h3", "", "Completion history"));
-  const entries = (node.completions ?? []).filter(({ at }) => !dateRange || at < dateRange.end);
+  const entries = node.completions ?? [];
   if (!entries.length) {
     const unknown = node.undatedCompletion || (node.complete && !node.completions?.length);
     section.append(element("p", "money-detail", unknown ? "Completion date unknown" : "No status changes recorded."));
-    if (unknown && !readOnlyTree()) section.append(button("Set completion date", "text-button", () => editCompletionDate(node)));
+    if (unknown) section.append(button("Set completion date", "text-button", () => editCompletionDate(node)));
   }
   for (const entry of [...entries].reverse()) {
     const row = element("div", "log-row");
@@ -1912,7 +1861,7 @@ function renderCompletionHistory(node) {
     details.append(element("strong", "", entry.complete ? "Completed" : "Reopened"),
       element("small", "", logDateLabel.format(entry.at)));
     row.append(details);
-    if (!readOnlyTree()) row.append(button("Edit date", "text-button", () => editCompletionDate(node, entry)));
+    row.append(button("Edit date", "text-button", () => editCompletionDate(node, entry)));
     section.append(row);
   }
   drawer.append(section);
@@ -2699,7 +2648,7 @@ function updateView() {
   updateGraphPicker();
   $("#map").dataset.view = view;
   newButtonLabel.textContent = VIEWS[view].add;
-  newButton.hidden = tree && readOnlyTree();
+  newButton.hidden = false;
   $("#details-button").hidden = !tree && !mobileLayout.matches;
   mobileZoom.hidden = !tree;
   $("#fit").hidden = completedToggle.hidden = linearToggle.hidden = !tree;
@@ -3006,7 +2955,7 @@ completedToggle.addEventListener("click", () => {
       if (node.complete && node.mapVisibility === "visible") delete node.mapVisibility;
     }
   }
-  if (!readOnlyTree()) save();
+  save();
   refresh();
 });
 function syncLinearToggle() {
@@ -3032,7 +2981,7 @@ $("#fit").addEventListener("click", () => {
 });
 newButton.addEventListener("click", () => {
   if (workspace.view === "tree") {
-    if (!readOnlyTree()) openForm(null);
+    openForm(null);
   }
   else openCollectionEditor(workspace.view);
 });
