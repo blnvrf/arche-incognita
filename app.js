@@ -2389,7 +2389,7 @@ function renderCollection() {
         entry.complete = !entry.complete;
         save();
         renderCollection();
-      }, "quiet");
+      }, "quiet task-check");
       const label = `${entry.complete ? "Reopen" : "Clear"} ${entry.title}`;
       check.setAttribute("aria-label", label);
       check.setAttribute("aria-pressed", entry.complete);
@@ -2419,18 +2419,21 @@ function renderCollection() {
 
 function placeBoardScroll() {
   const bar = $("#board-scroll");
-  const minor = workspace.view === "minor" && !mobileLayout.matches;
-  bar.hidden = !minor;
-  if (!minor) return;
+  const grid = workspace.view === "minor" ? collection.querySelector(".collection-grid") : null;
+  const max = grid && !mobileLayout.matches ? grid.scrollWidth - grid.clientWidth : 0;
+  const show = workspace.view === "minor" && max > 1;
+  bar.hidden = !show;
+  if (!show) return;
   const map = $("#map").getBoundingClientRect();
   const tap = $("#tap-view").getBoundingClientRect();
   const eye = completedToggle.getBoundingClientRect();
-  if (!tap.width || !eye.width) return;
+  if (!tap.width || !eye.width) {
+    bar.hidden = true;
+    return;
+  }
   bar.style.left = `${tap.right - map.left + 14}px`;
   bar.style.right = `${map.right - eye.left + 14}px`;
-  const grid = collection.querySelector(".collection-grid");
-  const max = grid ? grid.scrollWidth - grid.clientWidth : 0;
-  bar.style.setProperty("--scroll", max > 1 ? String(grid.scrollLeft / max) : "0");
+  bar.style.setProperty("--scroll", String(grid.scrollLeft / max));
 }
 
 function syncCompletedToggle() {
@@ -2760,6 +2763,7 @@ function updateView() {
   collection.hidden = tree;
   renderCollection();
   updateMapSummary();
+  placeBoardScroll();
 }
 
 mapTrigger.addEventListener("click", () => {
