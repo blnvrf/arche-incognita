@@ -1045,11 +1045,14 @@ function buildScene(outgoing) {
   $("#lines defs").querySelectorAll(".edge-gleam-gradient").forEach((node) => node.remove());
   const currentEdges = edgesFromArche(graph.current);
   const completed = new Set(visible.filter((node) => node.complete).map((node) => node.id));
+  const locked = new Set(visible.filter((node) => taskBlocker(node)).map((node) => node.id));
+  const openNode = (id) => id === ROOT || (!completed.has(id) && !locked.has(id));
   for (const edge of visibleEdges) {
     const [from, to, options] = edge;
     const shortcut = mapTopology.shortcuts.has(edge);
+    const gray = !openNode(from) && !openNode(to);
     const path = svg("path", {
-      class: `edge${shortcut ? " shortcut" : ""}${completed.has(from) || completed.has(to) ? " completed" : ""}`
+      class: `edge${shortcut ? " shortcut" : ""}${gray ? " gray" : ""}`
     });
     strokes.push(path);
     let shine;
