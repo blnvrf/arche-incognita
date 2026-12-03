@@ -192,15 +192,12 @@ button:disabled { opacity: .4; cursor: default; }
 .node.has-branch .port { right: calc(-9px + 1.9%); transform: translateY(-50%); }
 .node.has-branch .node-body { padding-right: 30px; }
 .branch-toggle {
-  top: 9px; right: 14px; transform: none;
-  width: 16px; height: 16px; border: 0;
-  background: color-mix(in srgb, var(--accent) 78%, #4a3816);
-  color: #24180a;
+  top: calc(4.5% - 9px);
+  right: calc(4.95% - 9px);
+  transform: none;
 }
-.node.completed .branch-toggle { background: #9a9690; color: #2a2a2a; }
-.branch-toggle:hover { color: #24180a; background: var(--accent); border-color: transparent; }
-.node.completed .branch-toggle:hover { color: #1c1c1c; background: #bdb8b2; }
-.port:hover, .port[aria-pressed="true"] { color: var(--ink); background: var(--accent); border-color: var(--accent); }
+.port:hover, .port[aria-pressed="true"],
+.branch-toggle:hover { color: var(--ink); background: var(--accent); border-color: var(--accent); }
 .map-controls { position: absolute; z-index: 1; right: 20px; bottom: 16px; display: flex; gap: 6px; align-items: center; }
 .zoom {
   position: relative; isolation: isolate;
