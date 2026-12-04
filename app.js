@@ -1363,7 +1363,11 @@ function renderDrawer() {
     const details = element("div");
     details.append(button(label, "text-button", () => choose(other.id)));
     if (edge[2]?.label) details.append(element("small", "connection-label", edge[2].label));
-    row.append(details);
+    const remove = button("×", "close", () => removeEdge(edge));
+    const removeLabel = `Remove connection with ${other.title}`;
+    remove.title = removeLabel;
+    remove.setAttribute("aria-label", removeLabel);
+    row.append(details, remove);
     section.append(row);
   }
   if (!incident.length) section.append(element("p", "", "No connections yet."));
