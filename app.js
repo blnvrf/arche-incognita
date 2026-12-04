@@ -734,11 +734,19 @@ function makeCard(node, blocker, hasBranch) {
       counter.title = `Completed ${count} ${count === 1 ? "time" : "times"}`;
       meta.append(counter);
     } else meta.append(element("span", "node-recurring"));
+    const money = element("span", "node-money");
     if (node.hourlyRateCents > 0 || completionValue(node, "gainCents") > 0) {
       const earnings = element("span", "node-earnings");
       writeEarnings(node, earnings);
-      meta.append(earnings);
-    } else meta.append(element("span", "node-earnings"));
+      money.append(earnings);
+    }
+    const costCents = completionValue(node, "costCents");
+    if (node.complete && costCents > 0) {
+      const cost = element("span", "node-cost", USD.format(costCents / 100));
+      cost.title = `Cost ${cost.textContent}`;
+      money.append(cost);
+    }
+    meta.append(money.childElementCount ? money : element("span", "node-earnings"));
     caption.append(meta);
   }
   body.append(caption);

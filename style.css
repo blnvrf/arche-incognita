@@ -134,7 +134,14 @@ button:disabled { opacity: .4; cursor: default; }
 .map.linear .node:not(.anchor) .node-body { cursor: pointer; }
 .node { position: absolute; left: 0; top: 0; width: 185px; height: 63px; transform-origin: center; pointer-events: auto; user-select: none; }
 .node.anchor { width: 125px; height: 48px; }
-.node.completed { opacity: .44; filter: grayscale(1); }
+.node.completed { opacity: .44; }
+.node.completed .node-body::before,
+.node.completed .node-body::after,
+.node.completed strong,
+.node.completed .node-recurring,
+.node.completed .node-earnings,
+.node.completed .port,
+.node.completed .branch-toggle { filter: grayscale(1); }
 .node.locked { opacity: .48; }
 .node.locked.selected { opacity: .70; }
 .node-body {
@@ -361,7 +368,9 @@ textarea { resize: vertical; }
 .node-footer { display: flex; align-items: end; justify-content: space-between; gap: 5px; margin-top: 3px; }
 .node-recurring { flex: none; color: var(--accent); font: italic 400 13px/1 var(--serif); }
 .drawer .recurring-summary { color: var(--accent); font-size: 12px; }
-.node-earnings { font: italic 400 13px/1 var(--serif); color: var(--highlight); text-align: right; }
+.node-money { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-left: auto; min-width: 0; }
+.node-earnings, .node-cost { font: italic 400 13px/1 var(--serif); text-align: right; }
+.node-earnings { color: var(--highlight); }
 .node-amounts { display: grid; gap: 1px; flex: 0 0 auto; max-width: 72%; margin-left: auto; text-align: right; font: 10px/1.05 var(--mono); color: var(--accent); }
 .node-amounts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .money-positive { color: #8cdaa0; }
