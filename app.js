@@ -179,12 +179,7 @@ function readCollection(entries, minor) {
       throw new Error("This backup contains an invalid card position.");
     }
     const card = { id, title, description, placement };
-    if (minor) return { ...card, complete: entry.complete };
-    const tag = typeof entry.tag === "string" ? entry.tag.trim() : "";
-    if (entry.tag !== undefined && (!tag || tag.length > 24)) {
-      throw new Error("This backup contains invalid card data.");
-    }
-    return tag ? { ...card, tag } : card;
+    return minor ? { ...card, complete: entry.complete } : card;
   });
 }
 
@@ -2196,33 +2191,60 @@ function requestGraphDelete() {
 
 function tapStepEditor(description) {
   const editor = element("div", "tap-editor");
-  const rows = element("ol", "tap-editor-steps");
-  const addStep = (value) => {
-    const input = element("input");
-    input.maxLength = 160;
-    input.placeholder = "Step";
-    input.value = value;
-    input.addEventListener("input", () => input.setCustomValidity(""));
-    const remove = button("×", "text-button", () => {
-      if (rows.children.length === 1) {
-        input.value = "";
-        input.focus();
-        return;
-      }
-      item.remove();
-    });
-    remove.setAttribute("aria-label", "Remove step");
-    const item = element("li");
-    item.append(input, remove);
-    rows.append(item);
-    return input;
+  const field = element("div", "tap-rich");
+  field.contentEditable = "true";
+  field.spellcheck = true;
+  field.setAttribute("role", "textbox");
+  field.setAttribute("aria-multiline", "true");
+  field.setAttribute("aria-label", "Steps");
+  const probe = element("input", "tap-probe");
+  probe.tabIndex = -1;
+  probe.setAttribute("aria-hidden", "true");
+  const write = (lines) => {
+    const rows = lines.length ? lines : [""];
+    field.replaceChildren(...rows.map((line) => {
+      const row = element("div");
+      if (line) row.textContent = line;
+      else row.append(document.createElement("br"));
+      return row;
+    }));
   };
-  const lines = String(description ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
-  for (const line of lines.length ? lines : [""]) addStep(line);
-  const add = button("Add step", "text-button", () => addStep("").focus());
-  editor.append(element("div", "tap-editor-label", "Steps"), rows, add);
-  editor.steps = () => [...rows.querySelectorAll("input")].map((input) => input.value.trim()).filter(Boolean);
-  editor.firstInput = () => rows.querySelector("input");
+  const read = () => field.innerText.split("\n").map((line) => line.replace(/\u00a0/g, " ").trim()).filter(Boolean);
+  write(String(description ?? "").split("\n").map((line) => line.trim()).filter(Boolean));
+  const markEmpty = () => field.toggleAttribute("data-empty", !read().length);
+  field.addEventListener("input", () => {
+    markEmpty();
+    probe.setCustomValidity("");
+  });
+  field.addEventListener("paste", (event) => {
+    event.preventDefault();
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    const selection = getSelection();
+    if (selection?.rangeCount) {
+      selection.deleteFromDocument();
+      selection.getRangeAt(0).insertNode(document.createTextNode(text));
+    }
+    write(read());
+    markEmpty();
+    const last = field.lastElementChild;
+    if (!last || !selection) return;
+    const end = document.createRange();
+    end.selectNodeContents(last);
+    end.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(end);
+  });
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.stopPropagation();
+  });
+  markEmpty();
+  editor.append(element("div", "tap-editor-label", "Steps"), field, probe);
+  editor.steps = read;
+  editor.fail = () => {
+    probe.setCustomValidity("Add a step.");
+    probe.reportValidity();
+    field.focus();
+  };
   return editor;
 }
 
@@ -2237,37 +2259,28 @@ function openCollectionEditor(view, entry) {
   const description = element("textarea");
   description.rows = 5;
   description.value = entry?.description ?? "";
-  const tag = element("input");
-  tag.maxLength = 24;
-  tag.placeholder = "A short mark";
-  tag.value = entry?.tag ?? "";
-  tag.addEventListener("input", () => tag.setCustomValidity(""));
   const steps = minor ? null : tapStepEditor(entry?.description);
   openEditor({
     heading: name, title: entry ? (minor ? "Edit task" : "Edit TAP") : add,
     content: minor
       ? [labelField("Task", title), labelField("Notes (optional)", description)]
-      : [labelField("Trigger or goal", title), labelField("Tag", tag), steps],
+      : [labelField("Trigger or goal", title), steps],
     submit: entry ? "Save changes" : add,
     action: () => {
       const values = { title: title.value.trim() };
       if (minor) values.description = description.value.trim();
-      else {
-        values.tag = tag.value.trim();
-        values.description = steps.steps().join("\n");
-      }
-      const empty = !values.title ? title
-        : !minor && !values.tag ? tag
-        : !minor && !values.description ? steps.firstInput()
-        : null;
+      else values.description = steps.steps().join("\n");
+      const empty = !values.title ? title : !minor && !values.description ? steps : null;
       if (empty) {
-        empty.setCustomValidity(empty === title ? "Enter a title." : empty === tag ? "Enter a tag." : "Add a step.");
-        empty.reportValidity();
+        if (empty === title) {
+          empty.setCustomValidity("Enter a title.");
+          empty.reportValidity();
+        } else steps.fail();
         return false;
       }
       if (entry) {
         Object.assign(entry, values);
-        if (minor) delete entry.tag;
+        delete entry.tag;
       } else {
         const id = crypto.randomUUID?.() ?? `card-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         workspace[key].push({ id, ...values, ...(minor ? { complete: false } : {}) });
@@ -2462,7 +2475,7 @@ function renderCollection() {
       const actions = element("div", "task-actions");
       const end = element("div", "task-actions-end");
       end.append(edit, remove);
-      actions.append(element("span", "tap-tag", entry.tag ?? ""), end);
+      actions.append(end);
       card.append(element("h2", "", entry.title), list, actions, minorSwapHandle(card, entry));
     }
     grid.append(card);
