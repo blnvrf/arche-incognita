@@ -179,7 +179,12 @@ function readCollection(entries, minor) {
       throw new Error("This backup contains an invalid card position.");
     }
     const card = { id, title, description, placement };
-    return minor ? { ...card, complete: entry.complete } : card;
+    if (minor) return { ...card, complete: entry.complete };
+    const tag = typeof entry.tag === "string" ? entry.tag.trim() : "";
+    if (entry.tag !== undefined && (!tag || tag.length > 24)) {
+      throw new Error("This backup contains invalid card data.");
+    }
+    return tag ? { ...card, tag } : card;
   });
 }
 
@@ -2189,6 +2194,38 @@ function requestGraphDelete() {
   });
 }
 
+function tapStepEditor(description) {
+  const editor = element("div", "tap-editor");
+  const rows = element("ol", "tap-editor-steps");
+  const addStep = (value) => {
+    const input = element("input");
+    input.maxLength = 160;
+    input.placeholder = "Step";
+    input.value = value;
+    input.addEventListener("input", () => input.setCustomValidity(""));
+    const remove = button("×", "text-button", () => {
+      if (rows.children.length === 1) {
+        input.value = "";
+        input.focus();
+        return;
+      }
+      item.remove();
+    });
+    remove.setAttribute("aria-label", "Remove step");
+    const item = element("li");
+    item.append(input, remove);
+    rows.append(item);
+    return input;
+  };
+  const lines = String(description ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+  for (const line of lines.length ? lines : [""]) addStep(line);
+  const add = button("Add step", "text-button", () => addStep("").focus());
+  editor.append(element("div", "tap-editor-label", "Steps"), rows, add);
+  editor.steps = () => [...rows.querySelectorAll("input")].map((input) => input.value.trim()).filter(Boolean);
+  editor.firstInput = () => rows.querySelector("input");
+  return editor;
+}
+
 function openCollectionEditor(view, entry) {
   const { key, name, add } = VIEWS[view];
   const minor = view === "minor";
@@ -2199,24 +2236,39 @@ function openCollectionEditor(view, entry) {
   title.addEventListener("input", () => title.setCustomValidity(""));
   const description = element("textarea");
   description.rows = 5;
-  description.required = !minor;
   description.value = entry?.description ?? "";
-  description.addEventListener("input", () => description.setCustomValidity(""));
+  const tag = element("input");
+  tag.maxLength = 24;
+  tag.placeholder = "A short mark";
+  tag.value = entry?.tag ?? "";
+  tag.addEventListener("input", () => tag.setCustomValidity(""));
+  const steps = minor ? null : tapStepEditor(entry?.description);
   openEditor({
     heading: name, title: entry ? (minor ? "Edit task" : "Edit TAP") : add,
-    content: [labelField(minor ? "Task" : "Trigger or goal", title),
-      labelField(minor ? "Notes (optional)" : "What to do", description)],
+    content: minor
+      ? [labelField("Task", title), labelField("Notes (optional)", description)]
+      : [labelField("Trigger or goal", title), labelField("Tag", tag), steps],
     submit: entry ? "Save changes" : add,
     action: () => {
-      const values = { title: title.value.trim(), description: description.value.trim() };
-      const empty = !values.title ? title : !minor && !values.description ? description : null;
+      const values = { title: title.value.trim() };
+      if (minor) values.description = description.value.trim();
+      else {
+        values.tag = tag.value.trim();
+        values.description = steps.steps().join("\n");
+      }
+      const empty = !values.title ? title
+        : !minor && !values.tag ? tag
+        : !minor && !values.description ? steps.firstInput()
+        : null;
       if (empty) {
-        empty.setCustomValidity(empty === title ? "Enter a title." : "Enter what to do.");
+        empty.setCustomValidity(empty === title ? "Enter a title." : empty === tag ? "Enter a tag." : "Add a step.");
         empty.reportValidity();
         return false;
       }
-      if (entry) Object.assign(entry, values);
-      else {
+      if (entry) {
+        Object.assign(entry, values);
+        if (minor) delete entry.tag;
+      } else {
         const id = crypto.randomUUID?.() ?? `card-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         workspace[key].push({ id, ...values, ...(minor ? { complete: false } : {}) });
       }
@@ -2305,8 +2357,8 @@ function visibleMinorTasks() {
   return workspace.hideCompletedTasks ? entries.filter((entry) => !entry.complete) : entries;
 }
 
-function swapMinorTasks(entry, other) {
-  const entries = workspace.minorTasks;
+function swapBoardCards(entry, other) {
+  const entries = workspace[VIEWS[workspace.view].key];
   const from = entries.indexOf(entry);
   const to = entries.indexOf(other);
   if (from < 0 || to < 0 || from === to) return;
@@ -2348,7 +2400,7 @@ function minorSwapHandle(card, entry) {
     card.classList.remove("dragging");
     for (const item of collection.querySelectorAll(".collection-card")) item.classList.remove("swap-target");
     drag = null;
-    if (event.type === "pointerup" && hit) swapMinorTasks(entry, workspace.minorTasks.find((item) => item.id === hit.dataset.id));
+    if (event.type === "pointerup" && hit) swapBoardCards(entry, workspace[VIEWS[workspace.view].key].find((item) => item.id === hit.dataset.id));
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) handle.addEventListener(type, finish);
   const step = new Map([["ArrowLeft", -1], ["ArrowUp", -1], ["ArrowRight", 1], ["ArrowDown", 1]]);
@@ -2356,9 +2408,9 @@ function minorSwapHandle(card, entry) {
     const toward = step.get(event.key);
     if (!toward) return;
     event.preventDefault();
-    const shown = visibleMinorTasks();
+    const shown = workspace.view === "minor" ? visibleMinorTasks() : workspace.tapEntries;
     const other = shown[shown.indexOf(entry) + toward];
-    if (other) swapMinorTasks(entry, other);
+    if (other) swapBoardCards(entry, other);
   });
   return handle;
 }
@@ -2403,12 +2455,15 @@ function renderCollection() {
       actions.append(check, end);
       card.append(actions, minorSwapHandle(card, entry));
     } else {
-      const actions = element("div", "collection-actions");
-      actions.append(edit, remove);
-      const details = element("details");
-      details.append(element("summary", "", entry.title), element("p", "", entry.description), actions);
-      card.append(details, collectionDragHandle(card, grid, entry));
-      positionCollectionCard(card, entry.placement);
+      const list = element("ol", "tap-steps");
+      for (const step of entry.description.split("\n").map((line) => line.trim()).filter(Boolean)) {
+        list.append(element("li", "", step));
+      }
+      const actions = element("div", "task-actions");
+      const end = element("div", "task-actions-end");
+      end.append(edit, remove);
+      actions.append(element("span", "tap-tag", entry.tag ?? ""), end);
+      card.append(element("h2", "", entry.title), list, actions, minorSwapHandle(card, entry));
     }
     grid.append(card);
   }
@@ -2419,20 +2474,21 @@ function renderCollection() {
 
 function placeBoardScroll() {
   const bar = $("#board-scroll");
-  const grid = workspace.view === "minor" ? collection.querySelector(".collection-grid") : null;
+  const board = workspace.view === "minor" || workspace.view === "tap";
+  const grid = board ? collection.querySelector(".collection-grid") : null;
   const max = grid && !mobileLayout.matches ? grid.scrollWidth - grid.clientWidth : 0;
-  const show = workspace.view === "minor" && max > 1;
+  const show = board && max > 1;
   bar.hidden = !show;
   if (!show) return;
   const map = $("#map").getBoundingClientRect();
   const tap = $("#tap-view").getBoundingClientRect();
   const eye = completedToggle.getBoundingClientRect();
-  if (!tap.width || !eye.width) {
+  if (!tap.width) {
     bar.hidden = true;
     return;
   }
   bar.style.left = `${tap.right - map.left + 14}px`;
-  bar.style.right = `${map.right - eye.left + 14}px`;
+  bar.style.right = `${eye.width ? map.right - eye.left + 14 : 68}px`;
   bar.style.setProperty("--scroll", String(grid.scrollLeft / max));
 }
 
