@@ -446,9 +446,59 @@ dialog .field-help { margin: -8px 0 16px; }
 }
 #dialog .dialog-actions { justify-content: space-between; align-items: center; }
 #dialog #cancel-button {
-  border: 0; background: none; min-height: 0; padding: 4px 0; color: #4f4f4f; font-size: 11px;
+  border: 0; background: none; min-height: 0; padding: 4px 0; color: #4f4f4f; font-size: 13px;
 }
 #dialog #cancel-button:hover, #dialog #cancel-button:focus-visible { background: none; color: #e6e6e6; }
+#dialog .check-field input {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid #5a5a5a;
+  border-radius: 3px;
+  background: #050403;
+  display: grid;
+  place-content: center;
+}
+#dialog .check-field input:hover,
+#dialog .check-field input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+#dialog .check-field input:checked::before {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 1.6px solid var(--ink);
+  border-bottom: 1.6px solid var(--ink);
+  transform: rotate(-45deg) translate(0, -1px);
+}
+#dialog .dialog-heading { width: 100%; }
+#dialog .close {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  margin: 2px 0 0 auto;
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+}
+#dialog .close::before,
+#dialog .close::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 141.4%;
+  background: currentColor;
+  transform-origin: center;
+}
+#dialog .close::before { transform: translate(-50%, -50%) rotate(45deg); }
+#dialog .close::after { transform: translate(-50%, -50%) rotate(-45deg); }
 label { display: block; margin: 12px 0; font-size: 13px; color: var(--text); }
 input, textarea, select { display: block; width: 100%; padding: 8px; color: inherit; border: 1px solid var(--line); border-radius: 7px; background: var(--deep); }
 input, textarea, label select { margin-top: 5px; }
