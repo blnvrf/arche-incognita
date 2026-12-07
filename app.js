@@ -2313,6 +2313,27 @@ function tapStepEditor(description) {
   });
   field.addEventListener("keydown", (event) => {
     if (event.key === "Enter") event.stopPropagation();
+    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const selection = getSelection();
+    const anchor = selection?.anchorNode;
+    const from = anchor?.nodeType === 1 ? anchor : anchor?.parentElement;
+    let row = from?.closest("div");
+    if (!row || row === field || !field.contains(row)) row = field.lastElementChild;
+    if (!row) {
+      row = element("div");
+      row.append(document.createElement("br"));
+      field.append(row);
+    }
+    const next = element("div");
+    next.append(document.createElement("br"));
+    row.after(next);
+    const range = document.createRange();
+    range.setStart(next, 0);
+    range.collapse(true);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    markEmpty();
   });
   markEmpty();
   editor.append(field, probe);

@@ -31,7 +31,8 @@ body { margin: 0; height: 100dvh; min-height: 360px; display: flex; flex-directi
 button, select, input, textarea { font: inherit; }
 :where(h1, h2, h3, h4, h5, h6, strong, b, summary, button) { font-weight: 400; }
 button { color: inherit; cursor: pointer; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:focus, button:focus-visible { outline: none; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:disabled { opacity: .4; cursor: default; }
 [hidden] { display: none !important; }
 .header {
@@ -794,18 +795,24 @@ dialog .tap-rich {
   border-radius: 0;
   background: transparent;
 }
-.tap-rich:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tap-rich:focus, .tap-rich:focus-visible { outline: none; }
 .tap-rich > div > br { display: none; }
+dialog .tap-rich,
+dialog .tap-rich > div {
+  color: var(--text);
+  font: 400 14px/1.2 "Rethink Sans", sans-serif;
+}
 .tap-rich[data-empty] > div:first-child::after {
-  content: "A step. Press enter for the next.";
+  content: "A step. Press tab for the next.";
   grid-column: 2;
   grid-row: 1;
-  color: var(--muted);
-  font: italic 400 16px/1.45 var(--serif);
+  color: #4f4f4f;
+  font-family: "Rethink Sans", sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.2;
   pointer-events: none;
-}
-dialog .tap-rich[data-empty] > div:first-child::after {
-  color: #4f4f4f; font: 400 14px/1.45 inherit;
 }
 .tap-probe { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .map[data-view="minor"] .zoom { width: 34px; height: 34px; padding: 0; }
