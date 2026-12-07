@@ -284,6 +284,7 @@ let highlighted = new Set();
 let cards = new Map();
 let center = { x: 0, y: 0 };
 let fitted = false;
+let home = false;
 let following = ROOT;
 let camera = { x: 0, y: 0, zoom: ZOOM_UNIT };
 
@@ -652,7 +653,8 @@ function refreshGraph() {
   if (!ids.has(connectionSource)) connectionSource = null;
   if (following && !ids.has(following)) {
     following = null;
-    fitted = true;
+    fitted = false;
+    home = true;
   }
 
   const hint = $("#hint");
@@ -1173,6 +1175,8 @@ function focusCamera(id) {
 function syncCamera() {
   if (fitted) camera = fitCamera();
   else if (following) camera = focusCamera(following);
+  else if (home) camera = focusCamera(ROOT);
+  home = false;
   draw();
 }
 
@@ -1204,7 +1208,8 @@ function closeDrawer() {
   drawerMode = null;
   if (returnToOverview) {
     following = null;
-    fitted = true;
+    fitted = false;
+    home = true;
   }
   refresh();
   (cards.get(wasSelected)?.querySelector(".node-body") ?? $("#details-button")).focus({ preventScroll: true });
@@ -1515,7 +1520,8 @@ function requestDelete(node) {
       selected = null;
       following = null;
       drawerMode = null;
-      fitted = true;
+      fitted = false;
+      home = true;
       changed();
       refresh();
       toast("Event deleted.");
@@ -2139,7 +2145,8 @@ function resetMapView() {
   viewport.classList.remove("grabbing");
   updateConnectionPreview();
   following = null;
-  fitted = true;
+  fitted = false;
+  home = true;
   updateView();
   refresh();
 }
@@ -2973,6 +2980,7 @@ function moveGesture(event) {
     if (gesture.mode !== "connect") {
       following = null;
       fitted = false;
+      home = false;
     }
   }
   const bounds = gesture.bounds;
@@ -3047,6 +3055,7 @@ function setZoom(value, x = center.x, y = center.y, defer = false) {
   camera.zoom = zoom;
   following = null;
   fitted = false;
+  home = false;
   if (defer) scheduleCameraDraw();
   else endMotion();
 }
@@ -3075,6 +3084,7 @@ viewport.addEventListener("touchstart", (event) => {
   beginMotion();
   following = null;
   fitted = false;
+  home = false;
   pinch = { bounds, points, camera: { ...camera } };
 }, { passive: false });
 
@@ -3148,7 +3158,8 @@ $("#zoom-out").addEventListener("click", () => zoomBy(1 / 1.23));
 function centerOnArche() {
   following = null;
   fitted = false;
-  camera = focusCamera(ROOT);
+  home = true;
+  syncCamera();
   endMotion();
 }
 $("#zoom-reset").addEventListener("click", centerOnArche);
@@ -3182,8 +3193,9 @@ linearToggle.addEventListener("click", () => {
   linearView = !linearView;
   localStorage.setItem(LINEAR_KEY, linearView ? "1" : "0");
   syncLinearToggle();
-  fitted = true;
   following = null;
+  fitted = false;
+  home = true;
   refresh();
 });
 $("#fit").addEventListener("click", () => {
