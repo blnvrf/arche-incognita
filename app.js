@@ -71,7 +71,11 @@ const ICONS = {
   complete: "m4 12 5 5L20 6",
   restore: "M8 5 3 10l5 5m-5-5h11a6 6 0 0 1 0 12h-4",
   eye: "M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6-10-6-10-6Z M14.7 12a2.7 2.7 0 1 0-5.4 0 2.7 2.7 0 0 0 5.4 0Z",
-  eyeOff: "M4 4l16 16M2 12s2.1-3.4 5.6-5.1M10.3 6.1C17.6 5 22 12 22 12s-1.1 1.7-3 3.3M15.4 17.4c-7.6 2.9-13.4-5.4-13.4-5.4"
+  eyeOff: "M4 4l16 16M2 12s2.1-3.4 5.6-5.1M10.3 6.1C17.6 5 22 12 22 12s-1.1 1.7-3 3.3M15.4 17.4c-7.6 2.9-13.4-5.4-13.4-5.4",
+  plus: "M12 5v14M5 12h14",
+  play: "M8 5.5v13l11-6.5z",
+  pause: "M7 5h3.2v14H7zM13.8 5H17v14h-3.2z",
+  connect: "M5 12h14M13 6l6 6-6 6"
 };
 const TAU = Math.PI * 2;
 const defaultAnchor = { id: ROOT, title: "arche", createdAt: Date.UTC(1980, 0, 1), description: "Every orbit starts here. Connect an event to arche to place it on the first ring." };
@@ -359,6 +363,29 @@ function button(text, className, action) {
   item.type = "button";
   if (action) item.addEventListener("click", action);
   return item;
+}
+
+function gleamButton(label, action, className) {
+  const control = button("", `button ${className}`, action);
+  const plus = element("span", "new-plus");
+  plus.setAttribute("aria-hidden", "true");
+  control.append(plus, element("span", "", label));
+  return control;
+}
+
+function parseDuration(value) {
+  const text = value.trim().replace(/\s+/g, "");
+  if (!text) return 0;
+  let seconds = 0;
+  const clock = text.match(/^(\d{1,6}):([0-5]?\d):([0-5]?\d)$/);
+  if (clock) seconds = +clock[1] * 3600 + +clock[2] * 60 + +clock[3];
+  else {
+    const compact = text.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i);
+    if (!compact || compact[0].toLowerCase() !== text.toLowerCase() || !(compact[1] || compact[2] || compact[3])) return 0;
+    seconds = +(compact[1] ?? 0) * 3600 + +(compact[2] ?? 0) * 60 + +(compact[3] ?? 0);
+  }
+  const ms = seconds * 1000;
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : 0;
 }
 
 function svg(type, properties) {
@@ -1291,6 +1318,27 @@ function renderHiddenEvents() {
   drawer.append(section);
 }
 
+const drawerFolds = { time: true, connections: true };
+function drawerFold(title, key) {
+  const section = element("section", "drawer-section");
+  const open = drawerFolds[key] !== false;
+  const heading = button("", "drawer-subhead");
+  heading.setAttribute("aria-expanded", String(open));
+  const mark = element("span", "drawer-subhead-mark");
+  mark.setAttribute("aria-hidden", "true");
+  heading.append(element("span", "", title), mark);
+  const body = element("div", "drawer-fold");
+  body.hidden = !open;
+  heading.addEventListener("click", () => {
+    drawerFolds[key] = drawerFolds[key] === false;
+    const expanded = drawerFolds[key];
+    heading.setAttribute("aria-expanded", String(expanded));
+    body.hidden = !expanded;
+  });
+  section.append(heading, body);
+  return { section, body };
+}
+
 let drawerGeneration = 0;
 function settleDrawer(open) {
   if (open) {
@@ -1346,6 +1394,9 @@ function renderDrawer() {
   const node = getNode(selected);
   const blocker = taskBlocker(node);
   drawer.append(drawerHeading(node.id === ROOT ? "MAP CENTER" : node.complete ? "COMPLETED" : blocker ? "LOCKED EVENT" : "", node.title));
+  if (node.createdAt !== undefined) {
+    drawer.append(element("p", "event-date", (node.id === ROOT ? originDateLabel : dateLabel).format(node.createdAt)));
+  }
   drawer.append(element("p", "", node.description || "No description yet."));
   if (node.recurring) {
     const count = node.completionCount ?? 0;
@@ -1355,19 +1406,13 @@ function renderDrawer() {
     const requirement = blocker.recurring ? " at least once" : "";
     drawer.append(element("p", "locked-message", `Complete “${blocker.title}”${requirement} before starting this event.`));
   }
-  drawer.append(element("p", "money-detail", node.createdAt === undefined
-    ? "Event date unknown" : `Event date · ${(node.id === ROOT ? originDateLabel : dateLabel).format(node.createdAt)}`));
-  drawer.append(button("＋ Add connected event", "button quiet add-connected", () => openForm(null, node.id)));
   const actions = element("div", "drawer-actions");
-  actions.append(iconButton("edit", "Edit event", () => openForm(node)));
+  actions.append(
+    iconButton("edit", "Edit event", () => openForm(node)),
+    iconButton("plus", "Add connected event", () => openForm(null, node.id))
+  );
   if (node.id !== ROOT) {
-    if (node.complete) {
-      actions.append(iconButton("restore", "Restore event", () => setComplete(node, false)));
-    } else {
-      const complete = iconButton("complete", "Complete event", () => setComplete(node, true), "quiet success");
-      complete.disabled = !!blocker;
-      actions.append(complete);
-    }
+    if (node.complete) actions.append(iconButton("restore", "Restore event", () => setComplete(node, false)));
     const hidden = isHiddenFromMap(node);
     const visibility = iconButton(hidden ? "eyeOff" : "eye", hidden ? "Show event on map" : "Hide event from map",
       () => toggleEventVisibility(node), "quiet event-visibility");
@@ -1378,18 +1423,25 @@ function renderDrawer() {
   if (node.id !== ROOT && !node.complete) {
     const current = graph.current === node.id;
     const running = activeTimer();
+    const row = element("div", "current-row");
+    const complete = iconButton("complete", "Complete event", () => setComplete(node, true), "complete-circle");
+    complete.disabled = !!blocker;
     const currentButton = button(node.startedAt ? "Current · timer running" : current ? "Clear current" : "Set as current", "button primary current-control", () => setCurrent(node));
     currentButton.setAttribute("aria-pressed", current);
     currentButton.disabled = !!running || !!blocker;
     if (running && !node.startedAt) currentButton.title = `Pause the timer on ${running.title} to change the current event.`;
-    drawer.append(currentButton);
+    row.append(complete, currentButton);
+    drawer.append(row);
   }
   if (node.id !== ROOT) {
-    renderTime(node, blocker);
+    const time = drawerFold("Time", "time");
+    renderTime(node, blocker, time.body);
+    drawer.append(time.section);
     renderCompletionHistory(node);
   }
 
-  const section = element("section", "drawer-section");
+  const connections = drawerFold("Connections", "connections");
+  const section = connections.body;
   const incident = graph.edges.filter(([from, to]) => from === node.id || to === node.id);
   for (const edge of incident) {
     const [from, to] = edge;
@@ -1415,10 +1467,10 @@ function renderDrawer() {
     select.append(...targets.map((target) => new Option(target.title, target.id)));
     const field = element("div", "line-field");
     field.append(select);
-    controls.append(field, button("Connect →", "button quiet", () => addEdge(node.id, select.value)));
+    controls.append(field, iconButton("connect", "Connect", () => addEdge(node.id, select.value)));
     section.append(controls);
   }
-  drawer.append(section);
+  drawer.append(connections.section);
   } finally {
     settleDrawer(true);
   }
@@ -1798,7 +1850,7 @@ function updateTimerDisplay() {
 
 function editLog(node, entry) {
   const duration = element("input");
-  duration.placeholder = "00:25:00";
+  duration.placeholder = "2h4m12s";
   duration.inputMode = "text";
   duration.value = entry ? formatTime(entry.ms) : "";
   duration.required = true;
@@ -1810,13 +1862,11 @@ function editLog(node, entry) {
   openEditor({
     heading: "TIME LOG", variant: "time-log",
     title: entry ? "Edit entry" : "Log time",
-    content: [labelField("Date and time", date), labelField("Duration (hours:minutes:seconds)", duration), labelField("Note", note)],
+    content: [labelField("Date and time", date), labelField("Duration", duration), labelField("Note", note)],
     action: () => {
-      const match = duration.value.trim().match(/^(\d{1,6}):([0-5]?\d):([0-5]?\d)$/);
-      const ms = entry && duration.value === formatTime(entry.ms) ? entry.ms :
-        match ? (+match[1] * 3600 + +match[2] * 60 + +match[3]) * 1000 : 0;
+      const ms = entry && duration.value === formatTime(entry.ms) ? entry.ms : parseDuration(duration.value);
       if (!ms) {
-        duration.setCustomValidity("Enter a positive duration, such as 00:25:00.");
+        duration.setCustomValidity("Enter a duration like 2h4m12s or 00:25:00.");
         duration.reportValidity();
         return false;
       }
@@ -1832,18 +1882,17 @@ function editLog(node, entry) {
   });
 }
 
-function renderTime(node, blocker) {
-  const section = element("section", "drawer-section");
+function renderTime(node, blocker, section) {
   const controls = element("div", "timer-controls");
   const clock = element("output", "timer-clock", formatTime(timeTotal(node)));
   clock.setAttribute("aria-live", "off");
   controls.append(clock);
   if (!node.complete) {
-    const timer = button(node.startedAt ? "Ⅱ Pause" : "▶ Play", "button quiet timer-toggle", () => toggleTimer(node));
+    const timer = iconButton(node.startedAt ? "pause" : "play", node.startedAt ? "Pause timer" : "Play timer", () => toggleTimer(node), "timer-toggle");
     timer.disabled = !!blocker;
     controls.append(timer);
   }
-  controls.append(button("＋ Log time", "button quiet", () => editLog(node)));
+  controls.append(gleamButton("Log time", () => editLog(node), "log-time"));
   section.append(controls);
   if (node.hourlyRateCents > 0) section.append(element("p", "money-detail", `Hourly rate ${USD.format(node.hourlyRateCents / 100)}`));
   if (node.costCents > 0) section.append(element("p", "money-detail", `Cost ${USD.format(node.costCents / 100)}`));
@@ -1857,7 +1906,7 @@ function renderTime(node, blocker) {
     const date = logDateLabel.format(entry.at);
     details.append(element("small", "", date));
     if (entry.note) details.append(element("small", "", entry.note));
-    const edit = button("Edit", "text-button", () => editLog(node, entry));
+    const edit = iconButton("edit", `Edit time entry for ${date}`, () => editLog(node, entry));
     const remove = button("×", "close", () => {
       node.logs = logs.filter((item) => item !== entry);
       changed();
@@ -1869,7 +1918,6 @@ function renderTime(node, blocker) {
     row.append(details, edit, remove);
     section.append(row);
   }
-  drawer.append(section);
 }
 
 function datedInput(at) {

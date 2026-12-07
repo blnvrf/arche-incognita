@@ -67,7 +67,8 @@ button:disabled { opacity: .4; cursor: default; }
 .primary:hover { background: var(--accent-hover); }
 .quiet { background: var(--surface); }
 .quiet:hover { background: var(--surface-hover); }
-.header #new-button {
+.header #new-button,
+.drawer .log-time {
   position: relative; isolation: isolate;
   min-height: 0; padding: 4px 9px 4px 6px; border: 0; border-radius: 999px; background: none; gap: 5px;
   color: var(--text); font-size: 11px; font-weight: 400;
@@ -78,26 +79,31 @@ button:disabled { opacity: .4; cursor: default; }
   color: var(--text); font-size: 13px; font-weight: 400;
 }
 .header #new-button::before, .header #new-button::after,
+.drawer .log-time::before, .drawer .log-time::after,
 :is(dialog, .drawer) .button.primary::before, :is(dialog, .drawer) .button.primary::after {
   content: ""; position: absolute; border-radius: inherit; pointer-events: none;
 }
 .header #new-button::before,
+.drawer .log-time::before,
 :is(dialog, .drawer) .button.primary::before {
   inset: 0; z-index: -2;
   background: conic-gradient(from var(--pill-angle), #3a2c12 0deg, var(--accent) 28deg, #fff6dc 52deg, var(--accent) 78deg, #3a2c12 130deg, #140e06 230deg, #3a2c12 360deg);
   animation: pill-gleam 6.5s linear infinite;
 }
 .header #new-button::after,
+.drawer .log-time::after,
 :is(dialog, .drawer) .button.primary::after {
   inset: 1px; z-index: -1; background: var(--header-surface);
 }
 .header #new-button:hover, .header #new-button:focus-visible,
+.drawer .log-time:hover, .drawer .log-time:focus-visible,
 :is(dialog, .drawer) .button.primary:hover, :is(dialog, .drawer) .button.primary:focus-visible {
   background: none; color: var(--accent);
   text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 80%, transparent);
   box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .header #new-button:hover::after, .header #new-button:focus-visible::after,
+.drawer .log-time:hover::after, .drawer .log-time:focus-visible::after,
 :is(dialog, .drawer) .button.primary:hover::after, :is(dialog, .drawer) .button.primary:focus-visible::after,
 .drawer .button.primary[aria-pressed="true"]::after {
   background: radial-gradient(90% 140% at 50% 120%, #6a5220, var(--header-surface) 62%);
@@ -345,7 +351,6 @@ button:disabled { opacity: .4; cursor: default; }
   padding: calc(var(--nav-h) + 8px) 23px 25px; overflow-y: auto;
   transform: translateX(110%); pointer-events: none;
   transition: transform .34s cubic-bezier(.16, .84, .24, 1);
-  box-shadow: -24px 0 60px #000;
 }
 .drawer.open { transform: translateX(0); pointer-events: auto; }
 .drawer-heading, .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; }
@@ -387,6 +392,18 @@ h2 { font-size: 25px; font-weight: 400; letter-spacing: -.045em; margin: 5px 0 1
 .add-connected + .drawer-actions { margin-top: 0; }
 .drawer-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 18px 0; }
 .drawer-section { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 19px; }
+.drawer-subhead {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; margin: 0; padding: 0; border: 0; background: none;
+  color: var(--text); font: 400 14px/1.2 "Rethink Sans", sans-serif; text-align: left;
+}
+.drawer-subhead-mark {
+  flex: none; width: 7px; height: 7px; color: #6a6a6a;
+  border-right: 1px solid currentColor; border-bottom: 1px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.drawer-subhead[aria-expanded="false"] .drawer-subhead-mark { transform: translateY(1px) rotate(-45deg); }
+.drawer-fold { margin-top: 12px; }
 .drawer-section h3 { margin: 0 0 10px; font: 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
 .connection-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
 .connection-row button { text-align: left; overflow-wrap: anywhere; }
@@ -408,6 +425,8 @@ dialog {
 }
 dialog::backdrop { background: #000000d6; }
 :is(dialog, .drawer) h2 { margin: 2px 0 22px; font: 400 26px/1.1 var(--serif); letter-spacing: 0; color: var(--accent); }
+.drawer-heading h2 { margin-bottom: 4px; }
+.drawer .event-date { margin: 0 0 14px; font-size: 11px; line-height: 1.3; color: #6a6a6a; }
 :is(dialog, .drawer) h2:focus { outline: none; }
 dialog p { color: var(--secondary-text); font-size: 14px; line-height: 1.55; }
 dialog .dialog-actions { margin-top: 8px; }
@@ -545,7 +564,27 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .log-row strong, .log-row small { display: block; overflow-wrap: anywhere; }
 .log-row strong { font: 12px var(--mono); }
 .log-row small { color: var(--muted); font-size: 11px; margin-top: 3px; }
-.current-control { width: 100%; min-height: 43px; }
+.current-row { display: flex; align-items: center; gap: 8px; }
+.current-row .current-control { flex: 1; width: auto; min-width: 0; min-height: 44px; }
+.drawer .complete-circle {
+  position: relative; isolation: isolate; flex: none;
+  width: 44px; height: 44px; min-height: 44px; aspect-ratio: 1; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: #d7ffe4;
+}
+.drawer .complete-circle svg { width: 16px; height: 16px; }
+.drawer .complete-circle::before, .drawer .complete-circle::after {
+  content: ""; position: absolute; border-radius: inherit; pointer-events: none;
+}
+.drawer .complete-circle::before {
+  inset: 0; z-index: -2;
+  background: conic-gradient(from var(--pill-angle), #12301c 0deg, #3d8f5c 28deg, #e7fff0 52deg, #8cdaa0 78deg, #12301c 130deg, #06140c 230deg, #12301c 360deg);
+  animation: pill-gleam 6.5s linear infinite;
+}
+.drawer .complete-circle::after {
+  inset: 1.5px; z-index: -1;
+  background: radial-gradient(120% 90% at 50% 130%, #1d4a30, #0c0a07 62%);
+}
+.drawer .complete-circle:hover, .drawer .complete-circle:focus-visible { color: #fff; background: none; }
 .drawer .button.primary[aria-pressed="true"] { color: var(--accent); background: none; border: 0; }
 .current-dot { position: absolute; right: -11px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px var(--map-color); }
 
@@ -906,7 +945,7 @@ dialog .tap-rich > div {
   50% { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .header #new-button::before, :is(dialog, .drawer) .button.primary::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill, .map[data-view="minor"] .task-check::before, :is(dialog, .drawer) .line-field::after, .drawer, .mobile-menu { animation: none; transition: none; }
+  .header #new-button::before, .drawer .log-time::before, :is(dialog, .drawer) .button.primary::before, .drawer .complete-circle::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill, .map[data-view="minor"] .task-check::before, :is(dialog, .drawer) .line-field::after, .drawer, .mobile-menu { animation: none; transition: none; }
   :is(dialog, .drawer) .line-field:focus-within::after { transform: scaleX(1); }
   .pill-bubbles i { opacity: .4; bottom: var(--s); }
 }
