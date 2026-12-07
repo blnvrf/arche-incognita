@@ -1928,7 +1928,7 @@ function openForm(node, from = selected ?? ROOT) {
   fields.source.value = sources.some((item) => item.id === from) ? from : ROOT;
   $("#connection-fields").hidden = !!node;
   $("#dialog-title").textContent = node ? "Edit event" : "New event";
-  $("#submit-button").textContent = node ? "Save changes" : "Add event";
+  $("#submit-label").textContent = node ? "Save changes" : "Add event";
   syncLineFields(form);
   dialog.showModal();
   fields.title.focus();
