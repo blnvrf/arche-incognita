@@ -1400,9 +1400,29 @@ for (const id of ["#edit-cancel", "#edit-close"]) {
   $(id).addEventListener("click", () => editDialog.close());
 }
 
+const lineWatched = new WeakSet();
+function lineFilled(control) {
+  control.toggleAttribute("data-filled", control.value !== "");
+}
+function watchLineField(control) {
+  if (!control || control.type === "checkbox" || control.classList.contains("tap-probe")) return;
+  if (!lineWatched.has(control)) {
+    lineWatched.add(control);
+    control.addEventListener("input", () => lineFilled(control));
+    control.addEventListener("change", () => lineFilled(control));
+  }
+  lineFilled(control);
+}
+function syncLineFields(root) {
+  for (const control of root.querySelectorAll("input, textarea, select")) lineFilled(control);
+}
 function labelField(title, control) {
-  const label = element("label", "", title);
-  label.append(control);
+  const label = element("label", "line-field");
+  if (!control.getAttribute("aria-label")) control.setAttribute("aria-label", title);
+  const dated = control.type === "date" || control.type === "datetime-local";
+  if (!dated && control.tagName !== "SELECT" && "placeholder" in control && !control.placeholder) control.placeholder = title;
+  watchLineField(control);
+  label.append(element("span", "line-caption", title), control);
   return label;
 }
 
@@ -1903,6 +1923,7 @@ function openForm(node, from = selected ?? ROOT) {
   $("#connection-fields").hidden = !!node;
   $("#dialog-title").textContent = node ? "Edit event" : "New event";
   $("#submit-button").textContent = node ? "Save changes" : "Add event";
+  syncLineFields(form);
   dialog.showModal();
   fields.title.focus();
 }
@@ -1910,6 +1931,7 @@ function openForm(node, from = selected ?? ROOT) {
 for (const field of [fields.title, fields.eventDate, ...Object.keys(MONEY_FIELDS).map((name) => fields[name])]) {
   field.addEventListener("input", () => field.setCustomValidity(""));
 }
+for (const control of form.elements) watchLineField(control);
 
 function parseCents(field) {
   const value = field.value.trim();
@@ -2202,7 +2224,7 @@ function requestGraphDelete() {
 }
 
 function tapStepEditor(description) {
-  const editor = element("div", "tap-editor");
+  const editor = element("div", "tap-editor line-field");
   const field = element("div", "tap-rich");
   field.contentEditable = "true";
   field.spellcheck = true;
@@ -2250,7 +2272,7 @@ function tapStepEditor(description) {
     if (event.key === "Enter") event.stopPropagation();
   });
   markEmpty();
-  editor.append(element("div", "tap-editor-label", "Steps"), field, probe);
+  editor.append(field, probe);
   editor.steps = read;
   editor.fail = () => {
     probe.setCustomValidity("Add a step.");
@@ -2269,7 +2291,7 @@ function openCollectionEditor(view, entry) {
   title.value = entry?.title ?? "";
   title.addEventListener("input", () => title.setCustomValidity(""));
   const description = element("textarea");
-  description.rows = 5;
+  description.rows = 2;
   description.value = entry?.description ?? "";
   const steps = minor ? null : tapStepEditor(entry?.description);
   openEditor({

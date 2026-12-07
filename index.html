@@ -154,20 +154,41 @@
   <dialog id="dialog" aria-labelledby="dialog-title">
     <form id="form">
       <div class="dialog-heading"><div><div class="eyebrow">EVENT MAP</div><h2 id="dialog-title">New event</h2></div><button type="button" class="close" id="cancel-form" aria-label="Close form">×</button></div>
-      <label>Title<input name="title" maxlength="80" required></label>
-      <label id="event-date-field">Event date<input type="date" name="eventDate" min="2026-11-01" max="9999-12-31"></label>
-      <label>Description<textarea name="description" rows="5" placeholder="What needs to happen?"></textarea></label>
+      <label class="line-field">
+        <span class="line-caption">Title</span>
+        <input name="title" maxlength="80" required placeholder="Title" aria-label="Title">
+      </label>
+      <label id="event-date-field" class="line-field">
+        <span class="line-caption">Event date</span>
+        <input type="date" name="eventDate" min="2026-11-01" max="9999-12-31" aria-label="Event date">
+      </label>
+      <label class="line-field">
+        <span class="line-caption">Description</span>
+        <textarea name="description" rows="2" placeholder="What needs to happen?" aria-label="Description"></textarea>
+      </label>
       <label id="recurring-field" class="check-field">
         <input name="recurring" type="checkbox">
         <span>Recurring</span>
       </label>
       <div id="task-money-fields" class="money-fields">
-        <label>Hourly rate ($)<input name="hourlyRate" type="number" min="0" step="0.01" placeholder="Optional"></label>
-        <label>Cost ($)<input name="cost" type="number" min="0" step="0.01" placeholder="Optional"></label>
-        <label>Gain ($)<input name="gain" type="number" min="0" step="0.01" placeholder="Optional" title="Added when the event is completed"></label>
+        <label class="line-field">
+          <span class="line-caption">Hourly rate ($)</span>
+          <input name="hourlyRate" type="number" min="0" step="0.01" placeholder="Hourly rate ($)" aria-label="Hourly rate ($)">
+        </label>
+        <label class="line-field">
+          <span class="line-caption">Cost ($)</span>
+          <input name="cost" type="number" min="0" step="0.01" placeholder="Cost ($)" aria-label="Cost ($)">
+        </label>
+        <label class="line-field">
+          <span class="line-caption">Gain ($)</span>
+          <input name="gain" type="number" min="0" step="0.01" placeholder="Gain ($)" aria-label="Gain ($)" title="Added when the event is completed">
+        </label>
       </div>
       <div id="connection-fields">
-        <label>Connect from<select name="source"></select></label>
+        <label class="line-field">
+          <span class="line-caption">Connect from</span>
+          <select name="source" aria-label="Connect from"></select>
+        </label>
         <p class="field-help">Choose a source to draw a connection, or select No connection to start on the outer ring.</p>
       </div>
       <div class="dialog-actions"><button type="button" class="button quiet" id="cancel-button">Cancel</button><button type="submit" class="button primary" id="submit-button">Add event</button></div>

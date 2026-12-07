@@ -346,8 +346,81 @@ h2 { font-size: 25px; font-weight: 400; letter-spacing: -.045em; margin: 5px 0 1
 .connection-row .close { flex: none; }
 .connection-form { display: flex; gap: 7px; margin-top: 12px; }
 .connection-form select { flex: 1; min-width: 0; }
-dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: inherit; padding: 23px; width: min(455px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
-dialog::backdrop { background: #000c; }
+dialog {
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, #14110c);
+  border-radius: 18px;
+  background: #050403;
+  color: inherit;
+  color-scheme: dark;
+  padding: 26px 26px 22px;
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  box-shadow: 0 30px 80px #000;
+}
+dialog::backdrop { background: #000000d6; }
+dialog h2 { margin: 2px 0 22px; font: 400 28px/1.1 var(--serif); letter-spacing: 0; color: var(--accent); }
+dialog p { color: var(--secondary-text); font-size: 14px; line-height: 1.55; }
+dialog .close { border: 0; background: transparent; color: var(--accent); min-width: 28px; height: 28px; }
+dialog .close:hover { color: #fff6dc; }
+dialog .dialog-actions { margin-top: 8px; }
+dialog .dialog-actions .quiet { border-color: transparent; background: transparent; color: var(--muted); }
+dialog .dialog-actions .quiet:hover { background: transparent; color: var(--accent); }
+dialog .dialog-actions .primary { border-radius: 999px; padding-inline: 16px; }
+dialog .line-field { position: relative; display: block; margin: 0 0 22px; }
+dialog .line-caption {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+dialog .line-field:has(input[type="date"], input[type="datetime-local"]):not(:focus-within):not(:has([data-filled])) > .line-caption {
+  position: absolute; left: 0; top: 10px; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none;
+  color: var(--muted); font: italic 400 17px/1.2 var(--serif); pointer-events: none;
+}
+dialog .line-field::before,
+dialog .line-field::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
+}
+dialog .line-field::before { background: color-mix(in srgb, var(--accent) 38%, #241c10); }
+dialog .line-field::after {
+  height: 1.5px; border-radius: 1px; transform: scaleX(0); transform-origin: left center;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 62%, #fff6dc 100%);
+}
+dialog .line-field:focus-within::after {
+  animation: line-fill .72s cubic-bezier(.16, .84, .24, 1) forwards;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 75%, transparent);
+}
+dialog .line-field:has(:user-invalid)::before,
+dialog .line-field:has(:user-invalid)::after { background: #f28181; box-shadow: none; }
+dialog :is(input, textarea, select):not([type="checkbox"]):not(.tap-probe) {
+  display: block; width: 100%; margin: 0; padding: 10px 0 9px;
+  border: 0; border-radius: 0; background-color: transparent; color: var(--text);
+  font-size: 16px; caret-color: var(--accent);
+}
+dialog :is(input, textarea, select):focus,
+dialog :is(input, textarea, select):focus-visible,
+dialog .tap-rich:focus, dialog .tap-rich:focus-visible { outline: none; }
+dialog .check-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+dialog :is(input, textarea)::placeholder { color: var(--muted); font-family: var(--serif); font-style: italic; font-size: 17px; opacity: 1; }
+dialog ::selection { background: color-mix(in srgb, var(--accent) 42%, transparent); color: #fff6dc; }
+dialog textarea { min-height: 0; field-sizing: content; resize: vertical; }
+dialog select {
+  appearance: none; padding-right: 18px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23e0bd73' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right center; background-size: 9px 6px;
+}
+dialog input[type="date"],
+dialog input[type="datetime-local"] { color-scheme: dark; }
+dialog input[type="date"]:not([data-filled]):not(:focus),
+dialog input[type="datetime-local"]:not([data-filled]):not(:focus) { color: transparent; }
+dialog input[type="date"]:not([data-filled]):not(:focus)::-webkit-calendar-picker-indicator,
+dialog input[type="datetime-local"]:not([data-filled]):not(:focus)::-webkit-calendar-picker-indicator { opacity: 0; }
+dialog input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .8; filter: invert(1) sepia(.5) saturate(2) hue-rotate(5deg); }
+dialog input[type="number"]::-webkit-inner-spin-button,
+dialog input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+dialog .check-field { margin: 2px 0 22px; color: var(--secondary-text); }
+dialog .money-fields { grid-template-columns: 1fr; gap: 22px; margin: 0 0 22px; }
+dialog .money-fields .line-field { margin: 0; }
+dialog .field-help { margin: -8px 0 16px; }
 label { display: block; margin: 12px 0; font-size: 13px; color: var(--text); }
 input, textarea, select { display: block; width: 100%; padding: 8px; color: inherit; border: 1px solid var(--line); border-radius: 7px; background: var(--deep); }
 input, textarea, label select { margin-top: 5px; }
@@ -628,7 +701,6 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .map:is([data-view="minor"], [data-view="tap"]) .collection-drag:hover,
 .map:is([data-view="minor"], [data-view="tap"]) .collection-drag:focus-visible { color: var(--highlight); background: none; opacity: 1; }
 .tap-editor { position: relative; }
-.tap-editor-label { margin: 12px 0 0; font-size: 13px; color: var(--text); }
 .tap-rich {
   margin-top: 6px;
   min-height: 128px;
@@ -642,6 +714,14 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   gap: 6px;
   align-content: start;
 }
+dialog .tap-rich {
+  margin: 0;
+  min-height: 0;
+  padding: 2px 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .tap-rich:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .tap-rich > div > br { display: none; }
 .tap-rich[data-empty] > div:first-child::after {
@@ -649,6 +729,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   grid-column: 2;
   grid-row: 1;
   color: var(--muted);
+  font: italic 400 16px/1.45 var(--serif);
   pointer-events: none;
 }
 .tap-probe { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -731,6 +812,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .pill-bubbles i:nth-child(7) { --x: 93%; --s: 4px; --t: 7s; --d: -5s; }
 @keyframes pill-gleam { to { --pill-angle: 360deg; } }
 @keyframes shine { to { background-position: 200% 0; } }
+@keyframes line-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes pill-bubble {
   0% { transform: translateY(6px) scale(.45); opacity: 0; }
   18% { opacity: .5; }
@@ -742,7 +824,8 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   50% { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .header #new-button::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill, .map[data-view="minor"] .task-check::before { animation: none; }
+  .header #new-button::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill, .map[data-view="minor"] .task-check::before, dialog .line-field::after { animation: none; }
+  dialog .line-field:focus-within::after { transform: scaleX(1); }
   .pill-bubbles i { opacity: .4; bottom: var(--s); }
 }
 .workspace-links { position: absolute; z-index: 1; bottom: 16px; left: 16px; display: flex; gap: 4px; align-items: center; }
@@ -773,19 +856,6 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .date-day:hover, .date-day:focus-visible, .date-day[aria-pressed="true"] { color: var(--accent); }
 
 
-#edit-dialog[data-variant="time-log"] {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: linear-gradient(160deg, var(--surface), var(--panel) 65%);
-}
-#edit-dialog[data-variant="time-log"] :is(h2, .eyebrow) { color: var(--accent); }
-#edit-dialog[data-variant="time-log"] h2 { font: 400 30px/1.1 var(--serif); }
-#edit-dialog[data-variant="time-log"] input {
-  min-width: 0; min-height: 38px; border-color: color-mix(in srgb, var(--accent) 27%, var(--line));
-  border-radius: 8px; accent-color: var(--accent);
-}
-#edit-dialog[data-variant="time-log"] input::-webkit-calendar-picker-indicator {
-  opacity: .85; filter: sepia(1) saturate(1.5);
-}
 
 
 @media (max-width: 650px) {
