@@ -66,11 +66,15 @@ button:disabled { opacity: .4; cursor: default; }
 .primary:hover { background: var(--accent-hover); }
 .quiet { background: var(--surface); }
 .quiet:hover { background: var(--surface-hover); }
-.header #new-button,
-#dialog #submit-button {
+.header #new-button {
   position: relative; isolation: isolate;
   min-height: 0; padding: 4px 9px 4px 6px; border: 0; border-radius: 999px; background: none; gap: 5px;
   color: var(--text); font-size: 11px; font-weight: 400;
+}
+#dialog #submit-button {
+  position: relative; isolation: isolate;
+  min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: none; gap: 0;
+  color: var(--text); font-size: 13px; font-weight: 400;
 }
 .header #new-button::before, .header #new-button::after,
 #dialog #submit-button::before, #dialog #submit-button::after {
@@ -427,20 +431,22 @@ dialog .check-field { margin: 2px 0 22px; color: var(--secondary-text); }
 dialog .money-fields { grid-template-columns: 1fr; gap: 22px; margin: 0 0 22px; }
 dialog .money-fields .line-field { margin: 0; }
 dialog .field-help { margin: -8px 0 16px; }
-#dialog .line-field::before { background: #6e6e6e; }
+#dialog h2 { font-size: 26px; }
+#dialog :is(input, textarea, select):not([type="checkbox"]) { font-size: 14px; }
+#dialog .line-field::before { background: #333; }
 #dialog .line-field:focus-within::after { box-shadow: none; }
 #dialog :is(input, textarea)::placeholder {
-  color: #a3a3a3; font-family: inherit; font-style: normal; font-size: inherit; opacity: 1;
+  color: #4f4f4f; font-family: inherit; font-style: normal; font-size: inherit; opacity: 1;
 }
 #dialog .line-field:has(input[type="date"], input[type="datetime-local"]):not(:focus-within):not(:has([data-filled])) > .line-caption {
-  color: #a3a3a3; font-family: inherit; font-style: normal; font-weight: 400; font-size: 16px; line-height: 1.2;
+  color: #4f4f4f; font-family: inherit; font-style: normal; font-weight: 400; font-size: 14px; line-height: 1.2;
 }
 #dialog select {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23737373' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23444444' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 #dialog .dialog-actions { justify-content: space-between; align-items: center; }
 #dialog #cancel-button {
-  border: 0; background: none; min-height: 0; padding: 4px 0; color: #a3a3a3; font-size: 13px;
+  border: 0; background: none; min-height: 0; padding: 4px 0; color: #4f4f4f; font-size: 11px;
 }
 #dialog #cancel-button:hover, #dialog #cancel-button:focus-visible { background: none; color: #e6e6e6; }
 label { display: block; margin: 12px 0; font-size: 13px; color: var(--text); }
