@@ -412,17 +412,18 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   --board-tint: color-mix(in srgb, color-mix(in srgb, var(--map-color) 19%, #030303) 70%, transparent);
   background: linear-gradient(var(--board-tint), var(--board-tint)), var(--board-art) var(--board-art-position, center) / cover no-repeat #000;
 }
-.map[data-view="minor"] .viewport { background: #000; }
-.map[data-view="minor"] .viewport::before {
+.map:is([data-view="minor"], [data-view="tap"]) .viewport { background: #000; }
+.map:is([data-view="minor"], [data-view="tap"]) .viewport::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: url("minor-artwork.webp") center top / cover no-repeat;
+  background: center top / cover no-repeat;
   opacity: .08;
   filter: url(#artwork-grain);
   pointer-events: none;
 }
-.map[data-view="tap"] .viewport { --board-art: url("tap-artwork.webp"); }
+.map[data-view="minor"] .viewport::before { background-image: url("minor-artwork.webp"); }
+.map[data-view="tap"] .viewport::before { background-image: url("tap-artwork.webp"); }
 .collection {
   position: absolute;
   inset: calc(var(--nav-h) + 55px) 0 60px;
@@ -456,7 +457,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
 .collection-card:hover, .collection-card:focus-within, .collection-card.dragging {
   --card-border: var(--accent); --card-fill: color-mix(in srgb, var(--map-color) 18%, var(--deep));
 }
-.map[data-view="minor"] #map-menu { display: none; }
+.map:is([data-view="minor"], [data-view="tap"]) #map-menu { display: none; }
 .map:is([data-view="minor"], [data-view="tap"]) .collection {
   inset: calc(var(--nav-h) + 24px) 20px 68px;
   overflow: hidden;

@@ -2828,7 +2828,7 @@ function updateView() {
   $("#details-button").hidden = !tree && !mobileLayout.matches;
   mobileZoom.hidden = !tree;
   const minor = view === "minor";
-  if (minor) closeMapMenu();
+  if (minor || view === "tap") closeMapMenu();
   $("#zoom-out").hidden = $("#zoom-in").hidden = $("#zoom-reset").hidden = !tree;
   $("#zoom-level").closest("label").hidden = !tree;
   $("#fit").hidden = linearToggle.hidden = !tree;
