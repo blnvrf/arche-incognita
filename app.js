@@ -371,7 +371,7 @@ function iconButton(icon, label, action, style = "quiet") {
   const control = button("", `button icon-button ${style}`, action);
   const glyph = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
   glyph.append(svg("path", {
-    d: ICONS[icon], fill: "none", stroke: "currentColor", "stroke-width": 1.7,
+    d: ICONS[icon], fill: "none", stroke: "currentColor", "stroke-width": 1.25,
     "stroke-linecap": "round", "stroke-linejoin": "round"
   }));
   control.setAttribute("aria-label", label);
@@ -1259,14 +1259,11 @@ function setComplete(node, complete) {
   toast(complete ? "Event completed." : "Event restored.");
 }
 
-function drawerHeading(label, title) {
+function drawerHeading(_label, title) {
   const heading = element("div", "drawer-heading");
-  const details = element("div");
-  if (label) details.append(element("div", "eyebrow", label));
-  details.append(element("h2", "", title));
   const close = button("×", "close", closeDrawer);
   close.setAttribute("aria-label", "Close details");
-  heading.append(details, close);
+  heading.append(element("h2", "", title), close);
   return heading;
 }
 
@@ -1286,7 +1283,6 @@ function renderHiddenEvents() {
   const hidden = graph.nodes.filter(isHiddenFromMap);
   if (!hidden.length) return;
   const section = element("section", "drawer-section hidden-events");
-  section.append(element("h3", "", "Hidden events"));
   for (const node of hidden) {
     const row = element("div", "connection-row");
     row.append(button(node.title, "text-button", () => choose(node.id)));
@@ -1295,10 +1291,46 @@ function renderHiddenEvents() {
   drawer.append(section);
 }
 
+let drawerGeneration = 0;
+function settleDrawer(open) {
+  if (open) {
+    const generation = ++drawerGeneration;
+    drawer.hidden = false;
+    if (drawer.classList.contains("open")) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      drawer.classList.add("open");
+      return;
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (generation === drawerGeneration && drawerMode) drawer.classList.add("open");
+    }));
+    return;
+  }
+  const generation = ++drawerGeneration;
+  if (drawer.hidden) return;
+  drawer.classList.remove("open");
+  const hide = () => {
+    if (generation !== drawerGeneration) return;
+    drawer.hidden = true;
+    drawer.replaceChildren();
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    hide();
+    return;
+  }
+  drawer.addEventListener("transitionend", (event) => {
+    if (event.target !== drawer || event.propertyName !== "transform") return;
+    hide();
+  }, { once: true });
+}
+
 function renderDrawer() {
-  drawer.hidden = !drawerMode;
+  if (!drawerMode) {
+    settleDrawer(false);
+    return;
+  }
   drawer.replaceChildren();
-  if (!drawerMode) return;
+  try {
   if (drawerMode === "edge") {
     renderEdgeDrawer(selectedEdge);
     return;
@@ -1358,7 +1390,6 @@ function renderDrawer() {
   }
 
   const section = element("section", "drawer-section");
-  section.append(element("h3", "", "Dependencies"));
   const incident = graph.edges.filter(([from, to]) => from === node.id || to === node.id);
   for (const edge of incident) {
     const [from, to] = edge;
@@ -1382,15 +1413,19 @@ function renderDrawer() {
     const select = element("select");
     select.setAttribute("aria-label", "Outgoing connection target");
     select.append(...targets.map((target) => new Option(target.title, target.id)));
-    controls.append(select, button("Connect →", "button quiet", () => addEdge(node.id, select.value)));
+    const field = element("div", "line-field");
+    field.append(select);
+    controls.append(field, button("Connect →", "button quiet", () => addEdge(node.id, select.value)));
     section.append(controls);
   }
   drawer.append(section);
+  } finally {
+    settleDrawer(true);
+  }
 }
 
-function openEditor({ heading, title, content, submit = "Save changes", action, variant = "" }) {
+function openEditor({ title, content, submit = "Save changes", action, variant = "" }) {
   editDialog.dataset.variant = variant;
-  $("#edit-eyebrow").textContent = heading;
   $("#edit-title").textContent = title;
   $("#edit-fields").replaceChildren(...content);
   $("#edit-submit").textContent = submit;
@@ -1398,7 +1433,10 @@ function openEditor({ heading, title, content, submit = "Save changes", action, 
     event.preventDefault();
     if (action() !== false) editDialog.close();
   };
+  const titleEl = $("#edit-title");
+  titleEl.tabIndex = -1;
   editDialog.showModal();
+  titleEl.focus({ preventScroll: true });
 }
 
 for (const id of ["#edit-cancel", "#edit-close"]) {
@@ -1796,7 +1834,6 @@ function editLog(node, entry) {
 
 function renderTime(node, blocker) {
   const section = element("section", "drawer-section");
-  section.append(element("h3", "", "Time tracked"));
   const controls = element("div", "timer-controls");
   const clock = element("output", "timer-clock", formatTime(timeTotal(node)));
   clock.setAttribute("aria-live", "off");
@@ -1883,7 +1920,6 @@ function editCompletionDate(node, entry) {
 
 function renderCompletionHistory(node) {
   const section = element("section", "drawer-section completion-history");
-  section.append(element("h3", "", "Completion history"));
   const entries = node.completions ?? [];
   if (!entries.length) {
     const unknown = node.undatedCompletion || (node.complete && !node.completions?.length);
@@ -3224,7 +3260,6 @@ $("#details-button").addEventListener("click", () => {
   drawerMode = "details";
   refresh();
 });
-$("#cancel-button").addEventListener("click", () => dialog.close());
 $("#cancel-form").addEventListener("click", () => dialog.close());
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || dialog.open || editDialog.open || mobileMenu.open) return;
@@ -3255,7 +3290,12 @@ function updateResponsiveControls() {
   fitCurrentPill();
 }
 
-$("#mobile-menu-button").addEventListener("click", () => mobileMenu.showModal());
+$("#mobile-menu-button").addEventListener("click", () => {
+  const title = $("#mobile-menu-title");
+  title.tabIndex = -1;
+  mobileMenu.showModal();
+  title.focus({ preventScroll: true });
+});
 for (const modal of [dialog, editDialog]) {
   let pressedBackdrop = false;
   const outside = (event) => {
