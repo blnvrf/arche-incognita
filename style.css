@@ -478,9 +478,9 @@ dialog .field-help { margin: -8px 0 16px; }
   position: relative;
   flex: none;
   align-self: flex-start;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
   margin: 2px 0 0 auto;
   padding: 0;
   font-size: 0;
