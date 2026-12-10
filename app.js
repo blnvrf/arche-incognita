@@ -477,6 +477,21 @@ function soundDive(direction) {
   });
 }
 
+function soundCurrent() {
+  playSound((ctx) => {
+    glass(ctx, { freq: 392, peak: 0.055, release: 0.16 });
+    glass(ctx, { freq: 587, peak: 0.046, release: 0.3, delay: 0.07 });
+  });
+}
+
+function soundComplete() {
+  playSound((ctx) => {
+    glass(ctx, { freq: 494, peak: 0.04, release: 0.12 });
+    glass(ctx, { freq: 330, peak: 0.06, release: 0.42, delay: 0.06 });
+    scroll(ctx, { from: 1800, to: 480, peak: 0.03, release: 0.14, delay: 0.04 });
+  });
+}
+
 function dive(direction, swap) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     swap();
@@ -980,7 +995,7 @@ function makeCard(node, blocker, hasBranch) {
       meta.append(counter);
     } else meta.append(element("span", "node-recurring"));
     const money = element("span", "node-money");
-    const income = foldInner(node, (item) => eventIncomeCents(item));
+    const income = subtreeIncomeCents(node);
     if (income > 0) {
       const earnings = element("span", "node-earnings");
       writeEarnings(node, earnings);
@@ -1551,6 +1566,7 @@ function setComplete(node, complete) {
   (node.completions ??= []).push({ at: Math.max(at, node.completions?.at(-1)?.at ?? at), complete });
   node.complete = complete;
   if (complete) {
+    soundComplete();
     stopTimer(node, at);
     if (graph.current === node.id) graph.current = null;
   }
@@ -1944,7 +1960,9 @@ function activeTimer() {
 
 function setCurrent(node) {
   if (activeTimer() || node.complete || taskBlocker(node)) return;
-  graph.current = graph.current === node.id ? null : node.id;
+  const on = graph.current !== node.id;
+  graph.current = on ? node.id : null;
+  if (on) soundCurrent();
   changed();
   refresh();
 }
@@ -1978,12 +1996,42 @@ function runningNode() {
   return found;
 }
 
-function earnedCents(node, now = Date.now()) {
-  if (!(node.hourlyRateCents > 0)) return 0;
-  const through = node.startedAt
+function ownBilledTime(node, now = Date.now()) {
+  const at = node.startedAt
     ? node.startedAt + Math.floor(Math.max(0, now - node.startedAt) / 60000) * 60000
     : now;
-  return Math.round(node.hourlyRateCents * timeTotal(node, through) / 3600000);
+  return timeTotal(node, at);
+}
+
+function billedTime(node, now = Date.now(), seen = new Set()) {
+  if (!node || seen.has(node)) return 0;
+  seen.add(node);
+  return ownBilledTime(node, now) + innerNodes(node).reduce((sum, child) => sum + billedTime(child, now, seen), 0);
+}
+
+function subtreeGainCents(node, seen = new Set()) {
+  if (!node || seen.has(node)) return 0;
+  seen.add(node);
+  return completionValue(node, "gainCents") + innerNodes(node).reduce((sum, child) => sum + subtreeGainCents(child, seen), 0);
+}
+
+function subtreeIncomeCents(node, now = Date.now(), seen = new Set()) {
+  if (!node || seen.has(node)) return 0;
+  seen.add(node);
+  if (node.hourlyRateCents > 0) {
+    const gains = completionValue(node, "gainCents") + innerNodes(node).reduce((sum, child) => sum + subtreeGainCents(child), 0);
+    return gains + Math.round(node.hourlyRateCents * billedTime(node, now) / 3600000);
+  }
+  return completionValue(node, "gainCents") + innerNodes(node).reduce((sum, child) => sum + subtreeIncomeCents(child, now, seen), 0);
+}
+
+function subtreeNetCents(node, now = Date.now()) {
+  return subtreeIncomeCents(node, now) - foldInner(node, (item) => completionValue(item, "costCents"));
+}
+
+function earnedCents(node, now = Date.now()) {
+  if (!(node.hourlyRateCents > 0)) return 0;
+  return Math.round(node.hourlyRateCents * ownBilledTime(node, now) / 3600000);
 }
 
 function signedMoney(cents) {
@@ -2009,7 +2057,7 @@ function eventNetCents(node, now) {
 
 function updateMapSummary(now = Date.now()) {
   const scope = insideTree() ? graph.nodes : displayedGraph().nodes;
-  const net = scope.reduce((sum, node) => sum + foldInner(node, (item) => eventNetCents(item, now)), 0);
+  const net = scope.reduce((sum, node) => sum + subtreeNetCents(node, now), 0);
   const display = net ? signedMoney(net) : "$0";
   if (gainsTotal.textContent !== display) {
     gainsTotal.textContent = display;
@@ -2037,7 +2085,7 @@ currentEventLabel.addEventListener("click", () => {
 });
 
 function writeEarnings(node, amount, now) {
-  const cents = foldInner(node, (item) => eventIncomeCents(item, now));
+  const cents = subtreeIncomeCents(node, now);
   const display = signedMoney(cents);
   if (amount.textContent === display) return;
   amount.textContent = display;
@@ -2055,7 +2103,7 @@ function netAmount(cents) {
 function renderFinancialDetails(section, now = Date.now()) {
   const entries = displayedGraph().nodes.map((node) => ({
     node,
-    net: foldInner(node, (item) => eventNetCents(item, now))
+    net: subtreeNetCents(node, now)
   })).filter(({ net }) => net !== 0);
   const total = entries.reduce((sum, { net }) => sum + net, 0);
   const summary = element("div", "finance-total");
@@ -2138,7 +2186,7 @@ function syncTimerTicker() {
 }
 
 function liveEarningsKey(now) {
-  return graph.nodes.filter((node) => node.startedAt).map((node) => earnedCents(node, now)).join(",");
+  return displayedGraph().nodes.map((node) => subtreeIncomeCents(node, now)).join(",");
 }
 
 function paintTrackedTime(now = Date.now()) {
@@ -2155,7 +2203,10 @@ function updateTimerDisplay() {
   if (!node) return;
   const now = Date.now();
   updateMapSummary(now);
-  updateCardEarnings(node, now);
+  for (const id of cards.keys()) {
+    const host = getNode(id);
+    if (host) updateCardEarnings(host, now);
+  }
   paintTrackedTime(now);
   const finance = drawerMode === "details" ? drawer.querySelector(".finance-details") : null;
   if (finance && finance.dataset.liveEarnings !== liveEarningsKey(now)) renderFinancialDetails(finance, now);
@@ -2212,7 +2263,12 @@ function renderTime(node, blocker, section) {
   if (node.gainCents > 0) section.append(element("p", "money-detail", `Gain on completion ${USD.format(node.gainCents / 100)}`));
   if (node.startedAt) section.append(element("div", "timer-running", "Timer running"));
   const inside = rolledTime(node) - timeTotal(node);
-  if (inside > 0) section.append(element("p", "money-detail", `${formatTime(inside)} from inside`));
+  if (inside > 0) {
+    const paid = node.hourlyRateCents > 0
+      ? ` · ${signedMoney(Math.round(node.hourlyRateCents * (billedTime(node) - ownBilledTime(node)) / 3600000))}`
+      : "";
+    section.append(element("p", "money-detail", `${formatTime(inside)} from inside${paid}`));
+  }
   const logs = node.logs ?? [];
   for (const entry of [...logs].sort((a, b) => b.at - a.at)) {
     const row = element("div", "log-row");
@@ -3232,6 +3288,7 @@ function renderCollection() {
     if (view === "minor") {
       const check = iconButton("complete", "", () => {
         entry.complete = !entry.complete;
+        if (entry.complete) soundComplete();
         save();
         renderCollection();
       }, "quiet task-check");
