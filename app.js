@@ -76,7 +76,7 @@ const ICONS = {
   play: "M8 5.5v13l11-6.5z",
   pause: "M7 5h3.2v14H7zM13.8 5H17v14h-3.2z",
   connect: "M5 12h14M13 6l6 6-6 6",
-  tree: "m4 12 5 5L20 6"
+  tree: "M12 8.6V12.4M7.9 17 12 12.4 16.1 17M12 3.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8M6.4 16.4a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8M17.6 16.4a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8"
 };
 const TAU = Math.PI * 2;
 const defaultAnchor = { id: ROOT, title: "arche", createdAt: Date.UTC(1980, 0, 1), description: "Every orbit starts here. Connect an event to arche to place it on the first ring." };
