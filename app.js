@@ -2029,14 +2029,25 @@ function withoutDateRange(compute) {
 }
 
 function viewPayRateCents() {
-  return insideTree() ? (parentOfView()?.hourlyRateCents || 0) : 0;
+  if (!insideTree()) return 0;
+  let tree = displayedGraph();
+  for (const id of treePath) {
+    const parent = tree.nodes.find((node) => node.id === id);
+    if (!parent) return 0;
+    if (parent.hourlyRateCents > 0) return parent.hourlyRateCents;
+    if (!parent.inner) return 0;
+    tree = parent.inner;
+  }
+  return 0;
 }
 
 function cardIncomeCents(node, now = Date.now()) {
   if (!(insideTree() && node?.id !== ROOT)) return subtreeIncomeCents(node, now);
   const rate = viewPayRateCents();
-  if (!(rate > 0)) return 0;
-  return Math.round(rate * withoutDateRange(() => billedTime(node, now)) / 3600000);
+  return withoutDateRange(() => {
+    if (!(rate > 0)) return subtreeIncomeCents(node, now);
+    return Math.round(rate * billedTime(node, now) / 3600000);
+  });
 }
 
 function earnedCents(node, now = Date.now()) {
@@ -2268,7 +2279,8 @@ function renderTime(node, blocker, section) {
   }
   controls.append(gleamButton("Log time", () => editLog(node), "log-time"));
   section.append(controls);
-  const payRate = insideTree() && node.id !== ROOT ? viewPayRateCents() : (node.hourlyRateCents || 0);
+  const ancestorRate = insideTree() && node.id !== ROOT ? viewPayRateCents() : 0;
+  const payRate = ancestorRate > 0 ? ancestorRate : (node.hourlyRateCents || 0);
   if (payRate > 0) section.append(element("p", "money-detail", `Hourly rate ${USD.format(payRate / 100)}`));
   if (node.costCents > 0) section.append(element("p", "money-detail", `Cost ${USD.format(node.costCents / 100)}`));
   if (node.gainCents > 0) section.append(element("p", "money-detail", `Gain on completion ${USD.format(node.gainCents / 100)}`));
