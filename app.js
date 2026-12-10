@@ -459,91 +459,57 @@ function noiseBurst(ctx, { from, to, q = 0.7, peak, attack, release, mode = "low
   src.stop(end + 0.02);
 }
 
-function drum(ctx, { freq = 118, peak = 0.15, release = 0.11, delay = 0 }) {
-  tone(ctx, { type: "sine", freq, to: Math.max(42, freq * 0.4), peak, attack: 0.002, release, delay });
+function glass(ctx, { freq, peak = 0.05, release = 0.18, delay = 0, bright = 1, age = true }) {
+  const f = freq * (0.994 + Math.random() * 0.012);
+  tone(ctx, { freq: f, to: f * 0.986, peak, attack: 0.002, release, delay });
+  tone(ctx, { freq: f * 2.71, peak: peak * 0.26 * bright, attack: 0.001, release: release * 0.36, delay });
+  tone(ctx, { freq: f * 2.79, peak: peak * 0.11 * bright, attack: 0.001, release: release * 0.2, delay });
+  if (age) tone(ctx, { freq: f * 0.5, peak: peak * 0.2, attack: 0.008, release: release * 0.85, delay });
+}
+
+function scroll(ctx, { from, to, peak = 0.04, release = 0.09, delay = 0 }) {
+  noiseBurst(ctx, { mode: "bandpass", from, to, q: 0.85, peak, attack: 0.01, release, delay });
+  const edge = Math.max(from, to);
   noiseBurst(ctx, {
-    from: 820, to: 180, q: 0.5, peak: peak * 0.42, attack: 0.001, release: 0.03, delay
+    mode: "highpass", from: edge * 0.72, to: edge * 1.3, q: 0.35,
+    peak: peak * 0.28, attack: 0.003, release: Math.min(0.04, release), delay
   });
 }
 
-function pluck(ctx, { freq, peak, decay = 0.2, delay = 0 }) {
-  const { gain, start, end } = shaped(ctx, { peak, attack: 0.002, release: decay, delay });
-  const period = 1 / freq;
-  const comb = ctx.createDelay(0.05);
-  comb.delayTime.setValueAtTime(period, start);
-  const damp = ctx.createBiquadFilter();
-  damp.type = "lowpass";
-  damp.frequency.setValueAtTime(1800, start);
-  const feedback = ctx.createGain();
-  const loop = Math.min(0.94, Math.pow(0.001, period / decay));
-  feedback.gain.setValueAtTime(loop, start);
-  feedback.gain.setValueAtTime(loop, Math.max(start, end - 0.03));
-  feedback.gain.linearRampToValueAtTime(0, end);
-  const excite = ctx.createBufferSource();
-  excite.buffer = noiseBuffer(ctx);
-  const burst = ctx.createGain();
-  burst.gain.setValueAtTime(0.85, start);
-  burst.gain.exponentialRampToValueAtTime(0.0001, start + 0.012);
-  excite.connect(burst);
-  burst.connect(damp);
-  damp.connect(comb);
-  comb.connect(feedback);
-  feedback.connect(damp);
-  comb.connect(gain);
-  excite.start(start);
-  excite.stop(start + 0.03);
-  tone(ctx, { type: "triangle", freq, peak: peak * 0.35, attack: 0.004, release: Math.min(0.12, decay), delay });
-  window.setTimeout(() => {
-    gain.disconnect();
-    comb.disconnect();
-    damp.disconnect();
-    feedback.disconnect();
-  }, (delay + decay + 0.08) * 1000);
-}
-
-function soundHover(base = 208) {
+function soundHover(base = 640) {
   const now = performance.now();
   if (now - hoverSoundAt < 55) return;
   hoverSoundAt = now;
   playSound((ctx) => {
-    const freq = base * (0.94 + Math.random() * 0.1);
-    tone(ctx, { type: "sine", freq, to: freq * 0.62, peak: 0.07, attack: 0.001, release: 0.045 });
-    noiseBurst(ctx, {
-      mode: "bandpass", from: freq * 3.4, to: freq * 2.1, q: 1.2,
-      peak: 0.055, attack: 0.001, release: 0.028
-    });
+    glass(ctx, { freq: base * (0.97 + Math.random() * 0.06), peak: 0.042, release: 0.07, bright: 1.2, age: false });
+    scroll(ctx, { from: 2600, to: 1400, peak: 0.022, release: 0.04 });
   });
 }
 
 function soundSelect() {
   playSound((ctx) => {
-    drum(ctx, { freq: 128, peak: 0.16, release: 0.12 });
-    pluck(ctx, { freq: 196, peak: 0.055, decay: 0.16 });
+    glass(ctx, { freq: 392, peak: 0.055, release: 0.22, bright: 1.05 });
+    scroll(ctx, { from: 3000, to: 880, peak: 0.04, release: 0.11 });
   });
 }
 
 function soundCurrent() {
   playSound((ctx) => {
-    drum(ctx, { freq: 96, peak: 0.17, release: 0.16 });
-    pluck(ctx, { freq: 146.83, peak: 0.06, decay: 0.36 });
-    pluck(ctx, { freq: 220, peak: 0.045, decay: 0.42, delay: 0.08 });
-    tone(ctx, { type: "triangle", freq: 146.83, peak: 0.028, attack: 0.04, release: 0.4 });
-    tone(ctx, { type: "sine", freq: 73.42, peak: 0.03, attack: 0.05, release: 0.42 });
-    tone(ctx, { type: "triangle", freq: 220, peak: 0.022, attack: 0.04, release: 0.38, delay: 0.08 });
+    scroll(ctx, { from: 700, to: 2800, peak: 0.036, release: 0.18 });
+    glass(ctx, { freq: 349.23, peak: 0.05, release: 0.42 });
+    glass(ctx, { freq: 523.25, peak: 0.04, release: 0.48, delay: 0.1, bright: 1.1 });
   });
 }
 
 function soundDive(direction) {
   playSound((ctx) => {
     const inward = direction === "in";
-    drum(ctx, { freq: inward ? 86 : 72, peak: 0.16, release: 0.18 });
-    drum(ctx, { freq: inward ? 138 : 108, peak: 0.06, release: 0.09, delay: 0.1 });
-    noiseBurst(ctx, {
-      from: inward ? 200 : 680, to: inward ? 760 : 130, q: 0.45,
-      peak: 0.05, attack: 0.03, release: 0.24
+    scroll(ctx, {
+      from: inward ? 480 : 3200, to: inward ? 3400 : 420,
+      peak: 0.046, release: 0.24
     });
-    pluck(ctx, { freq: inward ? 98 : 196, peak: 0.04, decay: 0.28 });
-    pluck(ctx, { freq: inward ? 146.83 : 98, peak: 0.034, decay: 0.34, delay: 0.08 });
+    glass(ctx, { freq: inward ? 330 : 494, peak: 0.04, release: 0.16, age: false });
+    glass(ctx, { freq: inward ? 494 : 330, peak: 0.042, release: 0.3, delay: 0.08 });
   });
 }
 
@@ -2109,7 +2075,7 @@ function fitCurrentPill() {
   const width = $("#header-actions").getBoundingClientRect().width;
   currentEventLabel.style.minWidth = width > 0 ? `${Math.ceil(width)}px` : "";
 }
-currentEventLabel.addEventListener("pointerenter", () => soundHover(152));
+currentEventLabel.addEventListener("pointerenter", () => soundHover(466));
 currentEventLabel.addEventListener("click", () => {
   if (currentEventId != null) choose(currentEventId);
 });
