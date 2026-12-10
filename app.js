@@ -862,7 +862,18 @@ function makeCard(node, blocker, hasBranch) {
     } else choose(node.id);
   });
   const caption = element("span", "node-caption");
-  caption.append(element("strong", "", node.title));
+  const title = element("strong", "", node.title);
+  if (node.id === ROOT) caption.append(title);
+  else {
+    const heading = element("span", "node-heading");
+    heading.append(title);
+    if (progress?.total) {
+      const mark = element("span", "node-inner", `${progress.done}/${progress.total}`);
+      mark.title = `${progress.done} of ${progress.total} inside complete`;
+      heading.append(mark);
+    }
+    caption.append(heading);
+  }
   if (node.id !== ROOT) {
     const meta = element("span", "node-meta");
     if (node.recurring) {
@@ -872,11 +883,6 @@ function makeCard(node, blocker, hasBranch) {
       meta.append(counter);
     } else meta.append(element("span", "node-recurring"));
     const money = element("span", "node-money");
-    if (progress?.total) {
-      const mark = element("span", "node-inner", `${progress.done}/${progress.total}`);
-      mark.title = `${progress.done} of ${progress.total} inside complete`;
-      money.append(mark);
-    }
     const income = foldInner(node, (item) => eventIncomeCents(item));
     if (income > 0) {
       const earnings = element("span", "node-earnings");
@@ -1607,7 +1613,7 @@ function renderDrawer() {
       row.append(complete, currentButton, treeButton);
       drawer.append(row);
     } else {
-      const row = element("div", "current-row current-row-end");
+      const row = element("div", "current-row");
       row.append(treeButton);
       drawer.append(row);
     }
@@ -3486,6 +3492,12 @@ function updateView() {
   syncDateRange();
   if (!tree) closeDatePanel();
   $("#map").toggleAttribute("data-nested", nested);
+  const leave = $("#leave-view");
+  if (nested) {
+    const name = parentOfView()?.title?.trim() || "task";
+    leave.textContent = `<< Leave “${name}” view`;
+    leave.setAttribute("aria-label", `Leave ${name} view`);
+  }
   updateGraphPicker();
   $("#map").dataset.view = view;
   newButtonLabel.textContent = VIEWS[view].add;
@@ -3866,7 +3878,9 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || dialog.open || editDialog.open || mobileMenu.open) return;
   if (!mapList.hidden) { closeMapMenu(); return; }
   if (!datePanel.hidden) { closeDatePanel(); return; }
+  if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable='true']")) return;
   if (connectionSource) cancelConnection();
+  else if (insideTree() && workspace.view === "tree") leaveView();
   else if (drawerMode) closeDrawer();
 });
 
