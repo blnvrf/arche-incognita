@@ -221,16 +221,28 @@ button:disabled { opacity: .4; cursor: default; }
   transform: none;
 }
 .port:hover, .port[aria-pressed="true"],
-.branch-toggle:hover, .inner-toggle:hover { color: var(--ink); background: var(--accent); border-color: var(--accent); }
+.branch-toggle:hover { color: var(--ink); background: var(--accent); border-color: var(--accent); }
 .inner-toggle {
-  position: absolute; top: 50%; left: -9px; transform: translateY(-50%);
-  display: grid; place-content: center; width: 18px; height: 18px; padding: 0;
-  border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 48%, #3a2c12);
-  background: radial-gradient(120% 90% at 50% 130%, #4a3816, #0c0a07 58%);
-  color: var(--highlight); z-index: 1;
+  position: absolute; top: 50%; left: -11px; transform: translateY(-50%);
+  display: grid; place-content: center; isolation: isolate;
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: #fff6dc; z-index: 1;
 }
-.inner-toggle svg { width: 11px; height: 11px; display: block; }
-.node-inner { color: var(--accent); font: 400 12px/1 var(--serif); font-style: normal; }
+.inner-toggle::before, .inner-toggle::after {
+  content: ""; position: absolute; border-radius: inherit; pointer-events: none;
+}
+.inner-toggle::before {
+  inset: 0; z-index: -2;
+  background: conic-gradient(from var(--pill-angle), #3a2c12 0deg, var(--accent) 28deg, #fff6dc 52deg, var(--accent) 78deg, #3a2c12 130deg, #140e06 230deg, #3a2c12 360deg);
+  animation: pill-gleam 6.5s linear infinite;
+}
+.inner-toggle::after {
+  inset: 1px; z-index: -1;
+  background: radial-gradient(120% 90% at 50% 130%, #4a3816, #0c0a07 62%);
+}
+.inner-toggle svg { position: relative; width: 11px; height: 11px; display: block; }
+.inner-toggle:hover { color: #fff; background: none; }
+.node-inner, .node-time { color: var(--accent); font: 400 12px/1 var(--serif); font-style: normal; }
 .inner-summary { margin: 0 0 12px; color: var(--accent); font: 400 13px/1.3 var(--serif); font-style: normal; }
 .leave-view { display: none; }
 .map[data-nested] .map-menu { display: none; }
@@ -239,6 +251,29 @@ button:disabled { opacity: .4; cursor: default; }
   color: #fff; font: 400 11px/1.2 "Rethink Sans", sans-serif;
 }
 .map[data-nested] .leave-view:hover { color: var(--accent); }
+body.dive-in :is(.header, .workspace),
+body.dive-out :is(.header, .workspace) { transform-origin: center center; }
+body.dive-in :is(.header, .workspace) { animation: dive-in 150ms cubic-bezier(.4, 0, 1, 1) forwards; }
+body.dive-out :is(.header, .workspace) { animation: dive-out 150ms cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes dive-in {
+  to { transform: scale(1.22); filter: blur(9px); opacity: .72; }
+}
+@keyframes dive-out {
+  to { transform: scale(.84); filter: blur(9px); opacity: .72; }
+}
+body.dive-settle :is(.header, .workspace) {
+  transform-origin: center center;
+  animation: dive-arrive 180ms cubic-bezier(.16, .84, .24, 1);
+}
+body.dive-settle.from-out :is(.header, .workspace) { animation-name: dive-return; }
+@keyframes dive-arrive {
+  from { transform: scale(1.16); filter: blur(8px); opacity: .75; }
+  to { transform: none; filter: none; opacity: 1; }
+}
+@keyframes dive-return {
+  from { transform: scale(.9); filter: blur(8px); opacity: .75; }
+  to { transform: none; filter: none; opacity: 1; }
+}
 .map-controls { position: absolute; z-index: 1; right: 20px; bottom: 16px; display: flex; gap: 6px; align-items: center; transition: right .34s cubic-bezier(.16, .84, .24, 1); }
 .workspace:has(.drawer.open) .map-controls { right: calc(min(350px, 40vw) + 16px); }
 .zoom {
@@ -619,6 +654,26 @@ input[type="range"] { accent-color: var(--accent); padding: 0; }
   background: radial-gradient(120% 90% at 50% 130%, #1d4a30, #0c0a07 62%);
 }
 .drawer .complete-circle:hover, .drawer .complete-circle:focus-visible { color: #fff; background: none; }
+.drawer .tree-circle {
+  position: relative; isolation: isolate; flex: none;
+  width: 44px; height: 44px; min-height: 44px; aspect-ratio: 1; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: #fff6dc;
+}
+.drawer .tree-circle svg { width: 16px; height: 16px; }
+.drawer .tree-circle::before, .drawer .tree-circle::after {
+  content: ""; position: absolute; border-radius: inherit; pointer-events: none;
+}
+.drawer .tree-circle::before {
+  inset: 0; z-index: -2;
+  background: conic-gradient(from var(--pill-angle), #3a2c12 0deg, var(--accent) 28deg, #fff6dc 52deg, var(--accent) 78deg, #3a2c12 130deg, #140e06 230deg, #3a2c12 360deg);
+  animation: pill-gleam 6.5s linear infinite;
+}
+.drawer .tree-circle::after {
+  inset: 1.5px; z-index: -1;
+  background: radial-gradient(120% 90% at 50% 130%, #4a3816, #0c0a07 62%);
+}
+.drawer .tree-circle:hover, .drawer .tree-circle:focus-visible { color: #fff; background: none; }
+.current-row-end { justify-content: flex-end; }
 .drawer .button.primary[aria-pressed="true"] { color: var(--accent); background: none; border: 0; }
 .current-dot { position: absolute; right: -11px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px var(--map-color); }
 
@@ -979,7 +1034,7 @@ dialog .tap-rich > div {
   50% { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .header #new-button::before, .drawer .log-time::before, :is(dialog, .drawer) .button.primary::before, .drawer .complete-circle::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill, .map[data-view="minor"] .task-check::before, :is(dialog, .drawer) .line-field::after, .drawer, .mobile-menu { animation: none; transition: none; }
+  .header #new-button::before, .drawer .log-time::before, :is(dialog, .drawer) .button.primary::before, .drawer .complete-circle::before, .drawer .tree-circle::before, .inner-toggle::before, .shine, .map-line, .date-line, .zoom::before, .node-body::before, .map-panel::before, .current-pill::before, .pill-bubbles i, .map-filters #new-button, .map-filters #new-button::before, .board-scroll-fill, .map[data-view="minor"] .task-check::before, :is(dialog, .drawer) .line-field::after, .drawer, .mobile-menu, body.dive-in :is(.header, .workspace), body.dive-out :is(.header, .workspace), body.dive-settle :is(.header, .workspace) { animation: none; transition: none; }
   :is(dialog, .drawer) .line-field:focus-within::after { transform: scaleX(1); }
   .pill-bubbles i { opacity: .4; bottom: var(--s); }
 }

@@ -76,7 +76,7 @@ const ICONS = {
   play: "M8 5.5v13l11-6.5z",
   pause: "M7 5h3.2v14H7zM13.8 5H17v14h-3.2z",
   connect: "M5 12h14M13 6l6 6-6 6",
-  tree: "M12 4v5M8 16h8M12 9c-4 2-4 4-4 7M12 9c4 2 4 4 4 7"
+  tree: "m4 12 5 5L20 6"
 };
 const TAU = Math.PI * 2;
 const defaultAnchor = { id: ROOT, title: "arche", createdAt: Date.UTC(1980, 0, 1), description: "Every orbit starts here. Connect an event to arche to place it on the first ring." };
@@ -256,6 +256,7 @@ const graphRanges = new Map();
 let dateRange = null;
 let graph = displayedGraph();
 let treePath = [];
+let diveLock = false;
 let anchor = mapAnchor();
 let selectedEdge = null;
 let depth = 0;
@@ -343,6 +344,61 @@ function foldInner(node, valueOf, seen = new Set()) {
   let total = valueOf(node) || 0;
   for (const child of innerNodes(node)) total += foldInner(child, valueOf, seen);
   return total;
+}
+
+function walkTrees(tree, visit) {
+  if (!tree) return;
+  visit(tree);
+  for (const node of tree.nodes ?? []) if (node.inner) walkTrees(node.inner, visit);
+}
+
+function eachNode(visit) {
+  for (const { tree } of workspace.graphs) {
+    walkTrees(tree, (host) => {
+      for (const node of host.nodes) visit(node, host);
+    });
+  }
+}
+
+function nodeBlocker(tree, node) {
+  if (!node || node.complete) return null;
+  const incoming = adjacency((tree.edges ?? []).map(([from, to]) => [to, from]), true);
+  const byId = new Map(tree.nodes.map((item) => [item.id, item]));
+  const visited = new Set([ROOT, node.id]);
+  const queue = [node.id];
+  for (const id of queue) {
+    for (const { to } of incoming.get(id) ?? []) {
+      if (visited.has(to)) continue;
+      visited.add(to);
+      const prior = byId.get(to);
+      if (!prior) continue;
+      const fulfilled = prior.recurring ? (prior.completionCount ?? 0) > 0 : prior.complete;
+      if (!fulfilled) return prior;
+      queue.push(to);
+    }
+  }
+  return null;
+}
+
+function dive(direction, swap) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    swap();
+    return;
+  }
+  diveLock = true;
+  const page = document.body;
+  page.classList.remove("dive-in", "dive-out", "dive-settle", "from-out");
+  page.classList.add(direction === "in" ? "dive-in" : "dive-out");
+  window.setTimeout(() => {
+    page.classList.remove("dive-in", "dive-out");
+    swap();
+    if (direction === "out") page.classList.add("from-out");
+    page.classList.add("dive-settle");
+    window.setTimeout(() => {
+      page.classList.remove("dive-settle", "from-out");
+      diveLock = false;
+    }, 180);
+  }, 150);
 }
 
 function displayedGraph() {
@@ -792,7 +848,7 @@ function makeCard(node, blocker, hasBranch) {
   const card = element("div", `node${node.id === ROOT ? " anchor" : ""}`);
   card.dataset.id = node.id;
   const progress = node.id === ROOT ? null : innerProgress(node);
-  card.classList.toggle("current", !insideTree() && graph.current === node.id);
+  card.classList.toggle("current", graph.current === node.id);
   card.classList.toggle("completed", !!node.complete);
   card.classList.toggle("inner-done", !node.complete && graph.current !== node.id && !!progress?.total && progress.done === progress.total);
   card.classList.toggle("locked", !!blocker);
@@ -820,6 +876,12 @@ function makeCard(node, blocker, hasBranch) {
       const mark = element("span", "node-inner", `${progress.done}/${progress.total}`);
       mark.title = `${progress.done} of ${progress.total} inside complete`;
       money.append(mark);
+    }
+    const tracked = rolledTime(node);
+    if (tracked > 0) {
+      const time = element("span", "node-time", formatTime(tracked));
+      time.title = "Tracked time, including events inside";
+      money.append(time);
     }
     const income = foldInner(node, (item) => eventIncomeCents(item));
     if (income > 0) {
@@ -1287,39 +1349,43 @@ function refresh() {
 }
 
 function enterInner(node) {
-  if (!node || node.id === ROOT) return;
-  const created = !node.inner;
-  node.inner ??= { nodes: [], edges: [] };
-  treePath.push(node.id);
-  selected = null;
-  selectedEdge = null;
-  drawerMode = null;
-  connectionSource = null;
-  following = null;
-  fitted = false;
-  home = true;
-  closeMapMenu();
-  closeDatePanel();
-  graph = node.inner;
-  anchor = mapAnchor();
-  if (created) changed();
-  updateView();
-  refresh();
+  if (!node || node.id === ROOT || diveLock) return;
+  dive("in", () => {
+    const created = !node.inner;
+    node.inner ??= { nodes: [], edges: [] };
+    treePath.push(node.id);
+    selected = null;
+    selectedEdge = null;
+    drawerMode = null;
+    connectionSource = null;
+    following = null;
+    fitted = false;
+    home = true;
+    closeMapMenu();
+    graph = node.inner;
+    anchor = mapAnchor();
+    if (created) changed();
+    updateView();
+    refresh();
+  });
 }
 
 function leaveView() {
-  const id = treePath.pop() ?? null;
-  graph = insideTree() ? parentOfView().inner : displayedGraph();
-  selected = id;
-  selectedEdge = null;
-  drawerMode = id ? "node" : null;
-  connectionSource = null;
-  following = id;
-  fitted = false;
-  home = !id;
-  anchor = mapAnchor();
-  updateView();
-  refresh();
+  if (!insideTree() || diveLock) return;
+  dive("out", () => {
+    const id = treePath.pop() ?? null;
+    graph = insideTree() ? parentOfView().inner : displayedGraph();
+    selected = id;
+    selectedEdge = null;
+    drawerMode = id ? "node" : null;
+    connectionSource = null;
+    following = id;
+    fitted = false;
+    home = !id;
+    anchor = mapAnchor();
+    updateView();
+    refresh();
+  });
 }
 
 function choose(id) {
@@ -1521,7 +1587,6 @@ function renderDrawer() {
     iconButton("edit", "Edit event", () => openForm(node)),
     iconButton("plus", "Add connected event", () => openForm(null, node.id))
   );
-  if (node.id !== ROOT) actions.append(iconButton("tree", "Open inner tree", () => enterInner(node)));
   if (node.id !== ROOT) {
     if (node.complete) actions.append(iconButton("restore", "Restore event", () => setComplete(node, false)));
     const hidden = isHiddenFromMap(node);
@@ -1531,24 +1596,27 @@ function renderDrawer() {
     actions.append(visibility, iconButton("delete", "Delete event", () => requestDelete(node), "quiet danger"));
   }
   drawer.append(actions);
-  if (node.id !== ROOT && !node.complete) {
-    const current = graph.current === node.id;
-    const running = activeTimer();
-    const row = element("div", "current-row");
-    const complete = iconButton("complete", "Complete event", () => setComplete(node, true), "complete-circle");
-    complete.disabled = !!blocker;
-    if (insideTree()) {
-      row.append(complete);
-    } else {
+  if (node.id !== ROOT) {
+    const treeButton = iconButton("tree", "Open inner tree", () => enterInner(node), "tree-circle");
+    if (!node.complete) {
+      const current = graph.current === node.id;
+      const running = activeTimer();
+      const row = element("div", "current-row");
+      const complete = iconButton("complete", "Complete event", () => setComplete(node, true), "complete-circle");
+      complete.disabled = !!blocker;
       const currentButton = button(node.startedAt ? "Current · timer running" : current ? "Clear current" : "Set as current", "button primary current-control", () => setCurrent(node));
       currentButton.setAttribute("aria-pressed", current);
       currentButton.disabled = !!running || !!blocker;
       if (running && !node.startedAt) currentButton.title = `Pause the timer on ${running.title} to change the current event.`;
-      row.append(complete, currentButton);
+      row.append(complete, currentButton, treeButton);
+      drawer.append(row);
+    } else {
+      const row = element("div", "current-row current-row-end");
+      row.append(treeButton);
+      drawer.append(row);
     }
-    drawer.append(row);
   }
-  if (node.id !== ROOT && !insideTree()) {
+  if (node.id !== ROOT) {
     const time = drawerFold("Time", "time");
     renderTime(node, blocker, time.body);
     drawer.append(time.section);
@@ -1575,7 +1643,7 @@ function renderDrawer() {
   }
   if (!incident.length) section.append(element("p", "", "No connections yet."));
   const targets = [anchor, ...graph.nodes].filter((target) => target.id !== node.id && !incident.some(([from, to]) => from === node.id && to === target.id));
-  if (targets.length && !insideTree()) {
+  if (targets.length) {
     const controls = element("div", "connection-form");
     const select = element("select");
     select.setAttribute("aria-label", "Outgoing connection target");
@@ -1755,12 +1823,16 @@ function taskBlocker(node, incoming = adjacency(graph.edges.map(([from, to]) => 
 function enforceTaskLocks() {
   let adjusted = false;
   const now = Date.now();
-  for (const node of graph.nodes) {
-    if (!node.startedAt && graph.current !== node.id) continue;
-    if (!taskBlocker(node)) continue;
-    stopTimer(node, now);
-    if (graph.current === node.id) graph.current = null;
-    adjusted = true;
+  for (const { tree } of workspace.graphs) {
+    walkTrees(tree, (host) => {
+      for (const node of host.nodes) {
+        if (!node.startedAt && host.current !== node.id) continue;
+        if (!nodeBlocker(host, node)) continue;
+        stopTimer(node, now);
+        if (host.current === node.id) host.current = null;
+        adjusted = true;
+      }
+    });
   }
   return adjusted;
 }
@@ -1789,6 +1861,20 @@ function timeEntryDuration(entry) {
 function timeTotal(node, now = Date.now()) {
   const logged = (node.logs ?? []).reduce((total, entry) => total + timeEntryDuration(entry), 0);
   return logged + (node.startedAt ? timeOverlap(node.startedAt, now) : 0);
+}
+
+function rolledTime(node, now = Date.now(), seen = new Set()) {
+  if (!node || seen.has(node)) return 0;
+  seen.add(node);
+  return timeTotal(node, now) + innerNodes(node).reduce((sum, child) => sum + rolledTime(child, now, seen), 0);
+}
+
+function runningNode() {
+  let found = null;
+  eachNode((node) => {
+    if (node.startedAt && !node.complete) found = node;
+  });
+  return found;
 }
 
 function earnedCents(node, now = Date.now()) {
@@ -1821,16 +1907,16 @@ function eventNetCents(node, now) {
 }
 
 function updateMapSummary(now = Date.now()) {
-  const root = displayedGraph();
-  const net = root.nodes.reduce((sum, node) => sum + foldInner(node, (item) => eventNetCents(item, now)), 0);
+  const scope = insideTree() ? graph.nodes : displayedGraph().nodes;
+  const net = scope.reduce((sum, node) => sum + foldInner(node, (item) => eventNetCents(item, now)), 0);
   const display = net ? signedMoney(net) : "$0";
   if (gainsTotal.textContent !== display) {
     gainsTotal.textContent = display;
     gainsTotal.classList.toggle("money-positive", net > 0);
     gainsTotal.classList.toggle("money-negative", net < 0);
   }
-  const running = root.nodes.find((node) => node.startedAt && !node.complete);
-  const current = workspace.view !== "tree" ? null : running ?? root.nodes.find((node) => node.id === root.current && !node.complete);
+  const running = graph.nodes.find((node) => node.startedAt && !node.complete);
+  const current = workspace.view !== "tree" ? null : running ?? graph.nodes.find((node) => node.id === graph.current && !node.complete);
   const label = current?.title ?? "";
   currentEventId = current?.id ?? null;
   if (currentEventName.textContent !== label) {
@@ -1846,12 +1932,7 @@ function fitCurrentPill() {
   currentEventLabel.style.minWidth = width > 0 ? `${Math.ceil(width)}px` : "";
 }
 currentEventLabel.addEventListener("click", () => {
-  if (currentEventId == null) return;
-  if (insideTree()) {
-    treePath = [];
-    graph = displayedGraph();
-  }
-  choose(currentEventId);
+  if (currentEventId != null) choose(currentEventId);
 });
 
 function writeEarnings(node, amount, now) {
@@ -1914,19 +1995,19 @@ function stopTimer(node, now = Date.now()) {
 }
 
 function restoreRunningTimer() {
-  const running = graph.nodes.filter((node) => node.startedAt);
+  const running = [];
+  eachNode((node, host) => { if (node.startedAt) running.push({ node, host }); });
   if (!running.length) return;
-  const newest = running.reduce((latest, node) => {
-    if (node.complete) return latest;
-    return !latest || node.startedAt > latest.startedAt ? node : latest;
+  const newest = running.reduce((latest, item) => {
+    if (item.node.complete) return latest;
+    return !latest || item.node.startedAt > latest.node.startedAt ? item : latest;
   }, null);
-  const current = newest?.id ?? graph.current;
-  if (running.length === 1 && newest && current === graph.current) return;
+  if (running.length === 1 && newest && newest.host.current === newest.node.id) return;
   const now = Date.now();
-  for (const node of running) {
-    if (node !== newest) stopTimer(node, now);
+  for (const item of running) {
+    if (item !== newest) stopTimer(item.node, now);
   }
-  graph.current = current;
+  if (newest) newest.host.current = newest.node.id;
   save();
 }
 
@@ -1935,9 +2016,7 @@ function toggleTimer(node) {
   const now = Date.now();
   if (node.startedAt) stopTimer(node, now);
   else {
-    for (const { tree } of workspace.graphs) {
-      for (const running of tree.nodes) stopTimer(running, now);
-    }
+    eachNode((running) => stopTimer(running, now));
     node.startedAt = now;
     graph.current = node.id;
   }
@@ -1949,7 +2028,7 @@ function toggleTimer(node) {
 }
 
 function syncTimerTicker() {
-  if (activeTimer()) {
+  if (runningNode()) {
     if (timerTicker === undefined) timerTicker = setInterval(updateTimerDisplay, 250);
   } else if (timerTicker !== undefined) {
     clearInterval(timerTicker);
@@ -1961,19 +2040,31 @@ function liveEarningsKey(now) {
   return graph.nodes.filter((node) => node.startedAt).map((node) => earnedCents(node, now)).join(",");
 }
 
+function paintTrackedTime(now = Date.now()) {
+  for (const [id, card] of cards) {
+    const node = getNode(id);
+    const label = card.querySelector(".node-time");
+    if (!node || !label) continue;
+    const text = formatTime(rolledTime(node, now));
+    if (label.textContent !== text) label.textContent = text;
+  }
+  const clock = drawer.querySelector(".timer-clock");
+  const selectedNode = selected && selected !== ROOT ? getNode(selected) : null;
+  if (clock && selectedNode) {
+    const text = formatTime(rolledTime(selectedNode, now));
+    if (clock.textContent !== text) clock.textContent = text;
+  }
+}
+
 function updateTimerDisplay() {
-  const node = activeTimer();
+  const node = runningNode();
   if (!node) return;
   const now = Date.now();
   updateMapSummary(now);
   updateCardEarnings(node, now);
+  paintTrackedTime(now);
   const finance = drawerMode === "details" ? drawer.querySelector(".finance-details") : null;
   if (finance && finance.dataset.liveEarnings !== liveEarningsKey(now)) renderFinancialDetails(finance, now);
-  const focused = node;
-  if (!focused?.startedAt || selected !== focused.id) return;
-  const clock = drawer.querySelector(".timer-clock");
-  const display = formatTime(timeTotal(focused, now));
-  if (clock && clock.textContent !== display) clock.textContent = display;
 }
 
 function editLog(node, entry) {
@@ -2012,7 +2103,7 @@ function editLog(node, entry) {
 
 function renderTime(node, blocker, section) {
   const controls = element("div", "timer-controls");
-  const clock = element("output", "timer-clock", formatTime(timeTotal(node)));
+  const clock = element("output", "timer-clock", formatTime(rolledTime(node)));
   clock.setAttribute("aria-live", "off");
   controls.append(clock);
   if (!node.complete) {
@@ -2026,6 +2117,8 @@ function renderTime(node, blocker, section) {
   if (node.costCents > 0) section.append(element("p", "money-detail", `Cost ${USD.format(node.costCents / 100)}`));
   if (node.gainCents > 0) section.append(element("p", "money-detail", `Gain on completion ${USD.format(node.gainCents / 100)}`));
   if (node.startedAt) section.append(element("div", "timer-running", "Timer running"));
+  const inside = rolledTime(node) - timeTotal(node);
+  if (inside > 0) section.append(element("p", "money-detail", `${formatTime(inside)} from inside`));
   const logs = node.logs ?? [];
   for (const entry of [...logs].sort((a, b) => b.at - a.at)) {
     const row = element("div", "log-row");
@@ -3096,7 +3189,7 @@ function updateView() {
   const tree = view === "tree";
   const nested = tree && insideTree();
   syncDateRange();
-  if (!tree || nested) closeDatePanel();
+  if (!tree) closeDatePanel();
   $("#map").toggleAttribute("data-nested", nested);
   updateGraphPicker();
   $("#map").dataset.view = view;
@@ -3112,8 +3205,8 @@ function updateView() {
   completedToggle.hidden = !(tree || minor);
   $("#map-controls").hidden = !(tree || minor);
   syncCompletedToggle();
-  $("#gains-summary").hidden = !tree || nested;
-  $("#date-filter").hidden = !tree || nested;
+  $("#gains-summary").hidden = !tree;
+  $("#date-filter").hidden = !tree;
   renderDateLabel();
   $("#tree-view").setAttribute("aria-pressed", tree);
   $("#minor-view").setAttribute("aria-pressed", view === "minor");
