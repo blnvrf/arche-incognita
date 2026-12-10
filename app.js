@@ -965,7 +965,7 @@ function makeCard(node, blocker, hasBranch) {
       meta.append(counter);
     } else meta.append(element("span", "node-recurring"));
     const money = element("span", "node-money");
-    const income = subtreeIncomeCents(node);
+    const income = cardIncomeCents(node);
     if (income > 0) {
       const earnings = element("span", "node-earnings");
       writeEarnings(node, earnings);
@@ -2000,6 +2000,24 @@ function subtreeNetCents(node, now = Date.now()) {
   return subtreeIncomeCents(node, now) - foldInner(node, (item) => completionValue(item, "costCents"));
 }
 
+function withoutDateRange(compute) {
+  const saved = dateRange;
+  dateRange = null;
+  try { return compute(); }
+  finally { dateRange = saved; }
+}
+
+function viewPayRateCents() {
+  return insideTree() ? (parentOfView()?.hourlyRateCents || 0) : 0;
+}
+
+function cardIncomeCents(node, now = Date.now()) {
+  if (!(insideTree() && node?.id !== ROOT)) return subtreeIncomeCents(node, now);
+  const rate = viewPayRateCents();
+  if (!(rate > 0)) return 0;
+  return Math.round(rate * withoutDateRange(() => billedTime(node, now)) / 3600000);
+}
+
 function earnedCents(node, now = Date.now()) {
   if (!(node.hourlyRateCents > 0)) return 0;
   return Math.round(node.hourlyRateCents * ownBilledTime(node, now) / 3600000);
@@ -2028,7 +2046,7 @@ function eventNetCents(node, now) {
 
 function updateMapSummary(now = Date.now()) {
   const scope = insideTree() ? graph.nodes : displayedGraph().nodes;
-  const net = scope.reduce((sum, node) => sum + subtreeNetCents(node, now), 0);
+  const net = scope.reduce((sum, node) => sum + (insideTree() ? cardIncomeCents(node, now) : subtreeNetCents(node, now)), 0);
   const display = net ? signedMoney(net) : "$0";
   if (gainsTotal.textContent !== display) {
     gainsTotal.textContent = display;
@@ -2056,7 +2074,7 @@ currentEventLabel.addEventListener("click", () => {
 });
 
 function writeEarnings(node, amount, now) {
-  const cents = subtreeIncomeCents(node, now);
+  const cents = cardIncomeCents(node, now);
   const display = signedMoney(cents);
   if (amount.textContent === display) return;
   amount.textContent = display;
@@ -2229,15 +2247,17 @@ function renderTime(node, blocker, section) {
   }
   controls.append(gleamButton("Log time", () => editLog(node), "log-time"));
   section.append(controls);
-  if (node.hourlyRateCents > 0) section.append(element("p", "money-detail", `Hourly rate ${USD.format(node.hourlyRateCents / 100)}`));
+  const payRate = insideTree() && node.id !== ROOT ? viewPayRateCents() : (node.hourlyRateCents || 0);
+  if (payRate > 0) section.append(element("p", "money-detail", `Hourly rate ${USD.format(payRate / 100)}`));
   if (node.costCents > 0) section.append(element("p", "money-detail", `Cost ${USD.format(node.costCents / 100)}`));
   if (node.gainCents > 0) section.append(element("p", "money-detail", `Gain on completion ${USD.format(node.gainCents / 100)}`));
   if (node.startedAt) section.append(element("div", "timer-running", "Timer running"));
   const inside = rolledTime(node) - timeTotal(node);
   if (inside > 0) {
-    const paid = node.hourlyRateCents > 0
-      ? ` · ${signedMoney(Math.round(node.hourlyRateCents * (billedTime(node) - ownBilledTime(node)) / 3600000))}`
-      : "";
+    const insideMs = insideTree() && node.id !== ROOT
+      ? withoutDateRange(() => billedTime(node) - ownBilledTime(node))
+      : billedTime(node) - ownBilledTime(node);
+    const paid = payRate > 0 ? ` · ${signedMoney(Math.round(payRate * insideMs / 3600000))}` : "";
     section.append(element("p", "money-detail", `${formatTime(inside)} from inside${paid}`));
   }
   const logs = node.logs ?? [];
@@ -3640,7 +3660,8 @@ function updateView() {
   $("#map-controls").hidden = !(tree || minor);
   syncCompletedToggle();
   $("#gains-summary").hidden = !tree;
-  $("#date-filter").hidden = !tree;
+  $("#date-menu").hidden = !tree || nested;
+  if (nested) closeDatePanel();
   renderDateLabel();
   $("#tree-view").setAttribute("aria-pressed", tree);
   $("#minor-view").setAttribute("aria-pressed", view === "minor");
