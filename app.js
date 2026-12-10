@@ -193,6 +193,26 @@ function initializeEventDates(tree) {
   return { ...tree, nodes: tree.nodes.map((node) => ({ ...node, createdAt })) };
 }
 
+function validDateSpec(spec) {
+  if (!spec || typeof spec !== "object") return false;
+  if (typeof spec.preset === "string") return DATE_PRESETS.some(([id]) => id === spec.preset && id !== "all");
+  if (spec.open === true) return typeof spec.from === "string" && Number.isFinite(localDate(spec.from));
+  if (typeof spec.from !== "string" || typeof spec.to !== "string") return false;
+  const start = localDate(spec.from);
+  const end = localDate(spec.to);
+  return Number.isFinite(start) && Number.isFinite(end) && end >= start;
+}
+
+function readDateRanges(value, graphIds) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const ranges = {};
+  for (const [id, spec] of Object.entries(value)) {
+    if (!graphIds.has(id) || !validDateSpec(spec)) continue;
+    ranges[id] = spec.preset ? { preset: spec.preset } : spec.open ? { open: true, from: spec.from } : { from: spec.from, to: spec.to };
+  }
+  return Object.keys(ranges).length ? ranges : undefined;
+}
+
 function normalizeWorkspace(state, parseGraph) {
   const source = state?.graphs ?? defaultWorkspace(state?.tree).graphs;
   if (!Array.isArray(source) || !source.length || (!state?.graphs && !state?.tree)) {
@@ -221,6 +241,7 @@ function normalizeWorkspace(state, parseGraph) {
     tapEntries: readCollection(state?.tapEntries, false),
     hideCompletedTasks: state?.hideCompletedTasks === true || undefined,
     view: Object.hasOwn(VIEWS, state.view) ? state.view : "tree",
+    dateRanges: readDateRanges(state?.dateRanges, new Set(graphs.map(({ id }) => id))),
     previousMaps: Array.isArray(state.previousMaps?.maps) ? state.previousMaps : undefined
   };
 }
@@ -252,7 +273,7 @@ function loadWorkspace() {
 let migrated = false;
 let workspace = loadWorkspace();
 const activeMonth = () => workspace.graphs.find(({ id }) => id === workspace.activeGraphId);
-const graphRanges = new Map();
+const graphRanges = new Map(Object.entries(workspace.dateRanges ?? {}));
 let dateRange = null;
 let graph = displayedGraph();
 let treePath = [];
@@ -2917,13 +2938,14 @@ function resetMapView() {
 }
 
 function applyBackup(state) {
-  graphRanges.clear();
   if (state.graphs) workspace = state;
   else {
     const month = activeMonth() ?? workspace.graphs[0];
     month.tree = state;
     workspace.activeGraphId = month.id;
   }
+  graphRanges.clear();
+  for (const [id, spec] of Object.entries(workspace.dateRanges ?? {})) graphRanges.set(id, spec);
   resetMapView();
   save();
 }
@@ -2986,6 +3008,7 @@ function requestGraphDelete() {
       const index = workspace.graphs.indexOf(current);
       workspace.graphs.splice(index, 1);
       graphRanges.delete(current.id);
+      rememberDateRange();
       workspace.activeGraphId = workspace.graphs[Math.max(0, index - 1)].id;
       workspace.view = "tree";
       resetMapView();
@@ -3513,9 +3536,20 @@ let datePanelMonth = startOfDay(new Date());
 datePanelMonth.setDate(1);
 let datePickingEnd = false;
 
+function rememberDateRange() {
+  const ranges = {};
+  for (const [id, spec] of graphRanges) {
+    if (workspace.graphs.some((month) => month.id === id)) ranges[id] = spec;
+  }
+  if (Object.keys(ranges).length) workspace.dateRanges = ranges;
+  else delete workspace.dateRanges;
+}
+
 function commitRange(spec) {
   if (!spec) graphRanges.delete(workspace.activeGraphId);
   else graphRanges.set(workspace.activeGraphId, spec);
+  rememberDateRange();
+  save();
   resetMapView();
 }
 
