@@ -1566,7 +1566,7 @@ function renderDrawer() {
     drawer.append(element("p", "event-date", (node.id === ROOT ? originDateLabel : dateLabel).format(node.createdAt)));
   }
   const outline = outlineItems(node);
-  if (outline?.length) drawer.append(outlineList(outline));
+  if (outline?.length) drawer.append(outlineList(outline, node));
   else if (node.description && !parseList(node.description)) drawer.append(element("p", "", node.description));
   const progress = node.id === ROOT ? null : innerProgress(node);
   if (progress?.total) drawer.append(element("p", "inner-summary", `${progress.done} of ${progress.total} inside complete`));
@@ -2336,14 +2336,39 @@ function outlineItems(node) {
   return parseList(node.description);
 }
 
-function outlineList(items, nested = false) {
-  const list = element("ul", nested ? "" : "outline");
-  for (const item of items) {
-    const row = element("li", "", item.title);
-    if (item.children.length) row.append(outlineList(item.children, true));
+function outlineList(items, owner, path = []) {
+  const list = element("ul", path.length ? "" : "outline");
+  items.forEach((item, index) => {
+    const row = element("li");
+    const line = element("span", "outline-line");
+    line.append(element("span", "outline-title", item.title));
+    const remove = button("", "close outline-remove", () => removeOutlineItem(owner, [...path, index]));
+    const label = `Remove ${item.title}`;
+    remove.title = label;
+    remove.setAttribute("aria-label", label);
+    line.append(remove);
+    row.append(line);
+    if (item.children.length) row.append(outlineList(item.children, owner, [...path, index]));
     list.append(row);
-  }
+  });
   return list;
+}
+
+function removeOutlineItem(owner, path) {
+  const items = outlineItems(owner);
+  if (!items) return;
+  let list = items;
+  for (const index of path.slice(0, -1)) list = list[index]?.children;
+  const item = list?.[path.at(-1)];
+  if (!item) return;
+  list.splice(path.at(-1), 1);
+  const target = owner.id === ROOT ? parentOfView() : owner;
+  if (!target) return;
+  target.description = formatList(items);
+  applyList(target, items);
+  changed();
+  refresh();
+  toast(`Removed “${item.title}”.`);
 }
 
 function descriptionIsList(node) {
@@ -2429,8 +2454,37 @@ fields.description.addEventListener("blur", () => {
     lineFilled(fields.description);
   }
 });
+function removeListLine(field, lineStart) {
+  const lines = field.value.split("\n");
+  const index = field.value.slice(0, lineStart).split("\n").length - 1;
+  const depth = listLine(lines[index] ?? "")?.indent.length ?? 0;
+  let end = index + 1;
+  while (end < lines.length) {
+    if (!lines[end].trim()) break;
+    const next = listLine(lines[end]);
+    if (!next || next.indent.length <= depth) break;
+    end += 1;
+  }
+  lines.splice(index, end - index);
+  field.value = lines.join("\n");
+  const caret = index === 0 ? 0 : lines.slice(0, index).join("\n").length;
+  field.setSelectionRange(caret, caret);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 fields.description.addEventListener("keydown", (event) => {
   if (fields.description.dataset.list !== "true") return;
+  if (event.key === "Backspace" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    const field = fields.description;
+    if (field.selectionStart !== field.selectionEnd) return;
+    const { start, lineStart } = descriptionLineRange();
+    const line = field.value.slice(lineStart, field.value.indexOf("\n", start) === -1 ? field.value.length : field.value.indexOf("\n", start));
+    const parts = listLine(line);
+    if (!parts || parts.rest.trim() || start - lineStart > parts.indent.length + 2) return;
+    event.preventDefault();
+    removeListLine(field, lineStart);
+    return;
+  }
   if (event.key !== "Enter" && event.key !== "Tab") return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const current = descriptionLineRange();
