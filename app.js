@@ -76,7 +76,7 @@ const ICONS = {
   play: "M8 5.5v13l11-6.5z",
   pause: "M7 5h3.2v14H7zM13.8 5H17v14h-3.2z",
   connect: "M5 12h14M13 6l6 6-6 6",
-  tree: "M12 8.6V12.4M7.9 17 12 12.4 16.1 17M12 3.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8M6.4 16.4a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8M17.6 16.4a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8"
+  tree: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3 6.3-2.1z"
 };
 const TAU = Math.PI * 2;
 const defaultAnchor = { id: ROOT, title: "arche", createdAt: Date.UTC(1980, 0, 1), description: "Every orbit starts here. Connect an event to arche to place it on the first ring." };
@@ -877,12 +877,6 @@ function makeCard(node, blocker, hasBranch) {
       mark.title = `${progress.done} of ${progress.total} inside complete`;
       money.append(mark);
     }
-    const tracked = rolledTime(node);
-    if (tracked > 0) {
-      const time = element("span", "node-time", formatTime(tracked));
-      time.title = "Tracked time, including events inside";
-      money.append(time);
-    }
     const income = foldInner(node, (item) => eventIncomeCents(item));
     if (income > 0) {
       const earnings = element("span", "node-earnings");
@@ -1571,7 +1565,9 @@ function renderDrawer() {
   if (node.createdAt !== undefined) {
     drawer.append(element("p", "event-date", (node.id === ROOT ? originDateLabel : dateLabel).format(node.createdAt)));
   }
-  drawer.append(element("p", "", node.description || "No description yet."));
+  const outline = outlineItems(node);
+  if (outline?.length) drawer.append(outlineList(outline));
+  else if (node.description && !parseList(node.description)) drawer.append(element("p", "", node.description));
   const progress = node.id === ROOT ? null : innerProgress(node);
   if (progress?.total) drawer.append(element("p", "inner-summary", `${progress.done} of ${progress.total} inside complete`));
   if (node.recurring) {
@@ -2041,13 +2037,6 @@ function liveEarningsKey(now) {
 }
 
 function paintTrackedTime(now = Date.now()) {
-  for (const [id, card] of cards) {
-    const node = getNode(id);
-    const label = card.querySelector(".node-time");
-    if (!node || !label) continue;
-    const text = formatTime(rolledTime(node, now));
-    if (label.textContent !== text) label.textContent = text;
-  }
   const clock = drawer.querySelector(".timer-clock");
   const selectedNode = selected && selected !== ROOT ? getNode(selected) : null;
   if (clock && selectedNode) {
@@ -2207,12 +2196,177 @@ function renderCompletionHistory(node) {
   drawer.append(section);
 }
 
+function listLine(line) {
+  const match = line.match(/^(\s*)(?:[-*•]|\d+[.)])\s*(.*)$/);
+  if (!match) return null;
+  return { indent: match[1].replace(/\t/g, "  "), rest: match[2] };
+}
+
+function parseList(text) {
+  const items = [];
+  const stack = [{ depth: -1, children: items }];
+  for (const raw of String(text ?? "").split("\n")) {
+    if (!raw.trim()) continue;
+    const parts = listLine(raw);
+    if (!parts) return null;
+    const title = parts.rest.trim();
+    if (!title) continue;
+    if (title.length > 80) return null;
+    const depth = parts.indent.length;
+    while (stack.length > 1 && stack.at(-1).depth >= depth) stack.pop();
+    const item = { title, depth, children: [] };
+    stack.at(-1).children.push(item);
+    stack.push(item);
+  }
+  return items;
+}
+
+function formatList(items, depth = 0) {
+  return items.map((item) => {
+    const line = `${"  ".repeat(depth)}- ${item.title}`;
+    return item.children.length ? `${line}\n${formatList(item.children, depth + 1)}` : line;
+  }).join("\n");
+}
+
+function normalizeList(value, caret) {
+  const lines = String(value ?? "").split("\n");
+  const active = String(value ?? "").slice(0, caret).split("\n").length - 1;
+  return lines.map((line, index) => {
+    if (!line.trim()) return "";
+    const parts = listLine(line);
+    if (parts) {
+      if (!parts.rest.trim()) return index === active ? `${parts.indent}- ` : "";
+      return `${parts.indent}- ${parts.rest}`;
+    }
+    const indent = (line.match(/^\s*/) ?? [""])[0].replace(/\t/g, "  ");
+    return `${indent}- ${line.trim()}`;
+  }).join("\n");
+}
+
+function mapListCaret(before, after, index) {
+  const oldLines = before.split("\n");
+  const newLines = after.split("\n");
+  let line = 0;
+  let seen = 0;
+  while (line < oldLines.length - 1 && seen + oldLines[line].length < index) {
+    seen += oldLines[line].length + 1;
+    line += 1;
+  }
+  const col = index - seen;
+  const nextLength = newLines[line]?.length ?? 0;
+  const nextCol = Math.max(0, Math.min(nextLength, col + nextLength - oldLines[line].length));
+  let pos = 0;
+  for (let i = 0; i < line; i += 1) pos += (newLines[i]?.length ?? 0) + 1;
+  return pos + nextCol;
+}
+
+function listFromGraph(inner) {
+  if (!inner?.nodes?.length) return "";
+  const children = new Map();
+  const nodes = new Map(inner.nodes.map((node) => [node.id, node]));
+  for (const [from, to] of inner.edges ?? []) {
+    if (!nodes.has(to)) continue;
+    if (!children.has(from)) children.set(from, []);
+    children.get(from).push(to);
+  }
+  const seen = new Set();
+  const lines = [];
+  const walk = (id, depth) => {
+    for (const childId of children.get(id) ?? []) {
+      if (seen.has(childId)) continue;
+      seen.add(childId);
+      lines.push(`${"  ".repeat(depth)}- ${nodes.get(childId).title}`);
+      walk(childId, depth + 1);
+    }
+  };
+  walk(ROOT, 0);
+  for (const node of inner.nodes) {
+    if (seen.has(node.id)) continue;
+    seen.add(node.id);
+    lines.push(`- ${node.title}`);
+    walk(node.id, 1);
+  }
+  return lines.join("\n");
+}
+
+function applyList(node, items) {
+  const inner = node.inner ?? { nodes: [], edges: [] };
+  const byId = new Map((inner.nodes ?? []).map((item) => [item.id, item]));
+  const childIds = new Map();
+  const previousEdge = new Map();
+  for (const edge of inner.edges ?? []) {
+    const [from, to] = edge;
+    if (!byId.has(to)) continue;
+    if (!childIds.has(from)) childIds.set(from, []);
+    childIds.get(from).push(to);
+    previousEdge.set(`${from}\0${to}`, edge);
+  }
+  const used = new Set();
+  const nodes = [];
+  const edges = [];
+  const claim = (parentId, list) => {
+    for (const item of list) {
+      const direct = (childIds.get(parentId) ?? []).find((id) => !used.has(id) && byId.get(id)?.title === item.title);
+      const id = direct ?? [...byId.keys()].find((candidate) => !used.has(candidate) && byId.get(candidate)?.title === item.title);
+      const child = id ? byId.get(id) : {
+        id: crypto.randomUUID?.() ?? `node-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        title: item.title, description: "", createdAt: Date.now()
+      };
+      used.add(child.id);
+      nodes.push(child);
+      edges.push(previousEdge.get(`${parentId}\0${child.id}`) ?? [parentId, child.id]);
+      claim(child.id, item.children);
+    }
+  };
+  const stopTree = (item) => {
+    stopTimer(item);
+    for (const child of item.inner?.nodes ?? []) stopTree(child);
+  };
+  claim(ROOT, items);
+  for (const old of inner.nodes ?? []) if (!used.has(old.id)) stopTree(old);
+  inner.nodes = nodes;
+  inner.edges = edges;
+  if (inner.current && !used.has(inner.current)) inner.current = null;
+  if (nodes.length || node.inner) node.inner = inner;
+}
+
+function outlineItems(node) {
+  if (node.id === ROOT) return insideTree() ? parseList(listFromGraph(graph)) : null;
+  if (node.inner?.nodes?.length) return parseList(listFromGraph(node.inner));
+  return parseList(node.description);
+}
+
+function outlineList(items, nested = false) {
+  const list = element("ul", nested ? "" : "outline");
+  for (const item of items) {
+    const row = element("li", "", item.title);
+    if (item.children.length) row.append(outlineList(item.children, true));
+    list.append(row);
+  }
+  return list;
+}
+
+function descriptionIsList(node) {
+  return !node || node.id !== ROOT || insideTree();
+}
+
+function descriptionDraft(node) {
+  if (!node) return "";
+  if (node.id === ROOT) return insideTree() ? listFromGraph(graph) : (node.description ?? "");
+  if (node.inner?.nodes?.length) return listFromGraph(node.inner);
+  return parseList(node.description) ? node.description : "";
+}
+
 function openForm(node, from = selected ?? ROOT) {
   editing = node;
   form.reset();
   fields.title.setCustomValidity("");
   fields.title.value = node?.title ?? "";
-  fields.description.value = node?.description ?? "";
+  const listMode = descriptionIsList(node);
+  fields.description.dataset.list = listMode ? "true" : "false";
+  fields.description.placeholder = listMode ? "- Step\n  - A step inside it" : "What needs to happen?";
+  fields.description.setCustomValidity("");
+  fields.description.value = descriptionDraft(node);
   fields.eventDate.setCustomValidity("");
   fields.eventDate.required = node?.id !== ROOT;
   fields.eventDate.value = node?.createdAt !== undefined ? eventDate(node.createdAt) : node ? "" : eventDate(Date.now());
@@ -2239,10 +2393,81 @@ function openForm(node, from = selected ?? ROOT) {
   fields.title.focus();
 }
 
-for (const field of [fields.title, fields.eventDate, ...Object.keys(MONEY_FIELDS).map((name) => fields[name])]) {
+for (const field of [fields.title, fields.eventDate, fields.description, ...Object.keys(MONEY_FIELDS).map((name) => fields[name])]) {
   field.addEventListener("input", () => field.setCustomValidity(""));
 }
 for (const control of form.elements) watchLineField(control);
+
+function replaceDescription(text, caret) {
+  const field = fields.description;
+  const before = field.value;
+  if (text === before) return;
+  field.value = text;
+  const pos = mapListCaret(before, text, caret);
+  field.setSelectionRange(pos, pos);
+}
+
+function descriptionLineRange() {
+  const field = fields.description;
+  const start = field.selectionStart;
+  const lineStart = field.value.lastIndexOf("\n", start - 1) + 1;
+  const breakAt = field.value.indexOf("\n", start);
+  return { start, lineStart, lineEnd: breakAt === -1 ? field.value.length : breakAt };
+}
+
+fields.description.addEventListener("focus", () => {
+  if (fields.description.dataset.list !== "true" || fields.description.value) return;
+  fields.description.value = "- ";
+  fields.description.setSelectionRange(2, 2);
+  lineFilled(fields.description);
+});
+fields.description.addEventListener("blur", () => {
+  if (fields.description.dataset.list !== "true") return;
+  const items = parseList(fields.description.value);
+  if (items && !items.length) {
+    fields.description.value = "";
+    lineFilled(fields.description);
+  }
+});
+fields.description.addEventListener("keydown", (event) => {
+  if (fields.description.dataset.list !== "true") return;
+  if (event.key !== "Enter" && event.key !== "Tab") return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const current = descriptionLineRange();
+  const currentLine = fields.description.value.slice(current.lineStart, current.lineEnd);
+  if (event.key === "Tab" && event.shiftKey && !listLine(currentLine)?.indent) return;
+  event.preventDefault();
+  const field = fields.description;
+  const { start, lineStart, lineEnd } = descriptionLineRange();
+  const line = field.value.slice(lineStart, lineEnd);
+  const parts = listLine(line) ?? { indent: (line.match(/^\s*/) ?? [""])[0], rest: line.trim() };
+  if (event.key === "Enter") {
+    const insert = `\n${parts.indent}- `;
+    field.value = field.value.slice(0, start) + insert + field.value.slice(field.selectionEnd);
+    const pos = start + insert.length;
+    field.setSelectionRange(pos, pos);
+  } else {
+    const indent = event.shiftKey ? parts.indent.replace(/^ {1,2}/, "") : `  ${parts.indent}`;
+    const rest = parts.rest.trim() ? parts.rest : "";
+    const next = `${indent}- ${rest}`;
+    field.value = field.value.slice(0, lineStart) + next + field.value.slice(lineEnd);
+    const pos = Math.min(lineStart + next.length, lineStart + Math.max(indent.length + 2, start - lineStart + (next.length - line.length)));
+    field.setSelectionRange(pos, pos);
+  }
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+});
+fields.description.addEventListener("input", () => {
+  if (fields.description.dataset.list !== "true" || fields.description.dataset.composing === "true") return;
+  const before = fields.description.value;
+  const caret = fields.description.selectionStart;
+  const next = normalizeList(before, caret);
+  replaceDescription(next, caret);
+});
+fields.description.addEventListener("compositionstart", () => { fields.description.dataset.composing = "true"; });
+fields.description.addEventListener("compositionend", () => {
+  delete fields.description.dataset.composing;
+  fields.description.dispatchEvent(new Event("input", { bubbles: true }));
+});
 
 function parseCents(field) {
   const value = field.value.trim();
@@ -2260,7 +2485,19 @@ form.addEventListener("submit", (event) => {
     fields.title.reportValidity();
     return;
   }
-  const values = { title: fields.title.value.trim(), description: fields.description.value.trim() };
+  const listMode = descriptionIsList(editing);
+  const items = listMode ? parseList(fields.description.value) : null;
+  if (listMode && !items) {
+    fields.description.setCustomValidity("Use a list. Start each step with - and indent anything inside it.");
+    fields.description.reportValidity();
+    return;
+  }
+  const listTarget = editing?.id === ROOT ? parentOfView() : editing;
+  const hadList = !!(listTarget && (parseList(listTarget.description) || listTarget.inner?.nodes?.length));
+  const description = !listMode
+    ? fields.description.value.trim()
+    : items.length || hadList || !listTarget ? formatList(items) : (listTarget.description ?? "");
+  const values = { title: fields.title.value.trim(), description };
   if (editing?.id !== ROOT) {
     const date = fields.eventDate.value;
     const at = localDate(date);
@@ -2295,6 +2532,10 @@ form.addEventListener("submit", (event) => {
     const parent = parentOfView();
     if (parent) Object.assign(parent, { title: values.title, description: values.description });
     else graph.anchor = { ...values };
+  }
+  if (listMode && items && (items.length || description === "")) {
+    const target = node.id === ROOT ? parentOfView() : node;
+    if (target) applyList(target, items);
   }
   changed();
   dialog.close();
