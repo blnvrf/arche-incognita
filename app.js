@@ -344,19 +344,7 @@ function innerNodes(node) {
 function innerProgress(node) {
   const children = innerNodes(node);
   if (!children.length) return null;
-  let done = 0;
-  let total = 0;
-  for (const child of children) {
-    const nested = innerProgress(child);
-    if (nested) {
-      done += nested.done;
-      total += nested.total;
-    } else {
-      total += 1;
-      if (child.complete) done += 1;
-    }
-  }
-  return { done, total };
+  return { done: children.filter((child) => child.complete).length, total: children.length };
 }
 
 function foldInner(node, valueOf, seen = new Set()) {
