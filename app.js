@@ -382,7 +382,6 @@ function nodeBlocker(tree, node) {
 
 let audioCtx = null;
 let audioMaster = null;
-let noiseCache = null;
 function ensureAudio() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return null;
@@ -433,30 +432,6 @@ function tone(ctx, { type = "sine", freq, to, peak, attack, release, delay = 0 }
   osc.stop(end + 0.02);
 }
 
-function noiseBuffer(ctx) {
-  if (!noiseCache || noiseCache.sampleRate !== ctx.sampleRate) {
-    noiseCache = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const data = noiseCache.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  }
-  return noiseCache;
-}
-
-function noiseBurst(ctx, { from, to, q = 0.7, peak, attack, release, mode = "bandpass", delay = 0 }) {
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuffer(ctx);
-  const filter = ctx.createBiquadFilter();
-  filter.type = mode;
-  filter.Q.value = q;
-  const { gain, start, end } = shaped(ctx, { peak, attack, release, delay });
-  filter.frequency.setValueAtTime(from, start);
-  filter.frequency.exponentialRampToValueAtTime(to, end);
-  src.connect(filter);
-  filter.connect(gain);
-  src.start(start, 0, attack + release);
-  src.stop(end + 0.02);
-}
-
 function glass(ctx, { freq, peak = 0.05, release = 0.18, delay = 0 }) {
   const f = freq * (0.994 + Math.random() * 0.012);
   tone(ctx, { freq: f, to: f * 0.986, peak, attack: 0.002, release, delay });
@@ -464,32 +439,27 @@ function glass(ctx, { freq, peak = 0.05, release = 0.18, delay = 0 }) {
   tone(ctx, { freq: f * 0.5, peak: peak * 0.22, attack: 0.008, release: release * 0.9, delay });
 }
 
-function scroll(ctx, { from, to, peak = 0.045, release = 0.22, delay = 0 }) {
-  noiseBurst(ctx, { mode: "bandpass", from, to, q: 0.8, peak, attack: 0.02, release, delay });
+function glassPair(first, second) {
+  playSound((ctx) => {
+    glass(ctx, { freq: first, peak: 0.055, release: 0.16 });
+    glass(ctx, { freq: second, peak: 0.046, release: 0.3, delay: 0.07 });
+  });
 }
 
 function soundDive(direction) {
-  playSound((ctx) => {
-    const inward = direction === "in";
-    scroll(ctx, { from: inward ? 520 : 2800, to: inward ? 2600 : 460, peak: 0.05, release: 0.26 });
-    glass(ctx, { freq: inward ? 311 : 466, peak: 0.05, release: 0.2 });
-    glass(ctx, { freq: inward ? 466 : 311, peak: 0.046, release: 0.34, delay: 0.09 });
-  });
+  glassPair(direction === "in" ? 311 : 466, direction === "in" ? 466 : 311);
 }
 
 function soundCurrent() {
-  playSound((ctx) => {
-    glass(ctx, { freq: 392, peak: 0.055, release: 0.16 });
-    glass(ctx, { freq: 587, peak: 0.046, release: 0.3, delay: 0.07 });
-  });
+  glassPair(392, 587);
+}
+
+function soundClear() {
+  glassPair(587, 392);
 }
 
 function soundComplete() {
-  playSound((ctx) => {
-    glass(ctx, { freq: 494, peak: 0.04, release: 0.12 });
-    glass(ctx, { freq: 330, peak: 0.06, release: 0.42, delay: 0.06 });
-    scroll(ctx, { from: 1800, to: 480, peak: 0.03, release: 0.14, delay: 0.04 });
-  });
+  glassPair(440, 330);
 }
 
 function dive(direction, swap) {
@@ -1245,8 +1215,8 @@ function radialGuides(radius) {
     const point = { x: radius * Math.cos(angle), y: -radius * Math.sin(angle) };
     const start = projectRing(point);
     const end = projectRing({ x: -point.x, y: -point.y });
-    return svg("line", {
-      class: "radial-guide", opacity: .35,
+      return svg("line", {
+      class: "radial-guide", opacity: .16,
       x1: start.x, y1: start.y, x2: end.x, y2: end.y
     });
   });
@@ -1963,6 +1933,7 @@ function setCurrent(node) {
   const on = graph.current !== node.id;
   graph.current = on ? node.id : null;
   if (on) soundCurrent();
+  else soundClear();
   changed();
   refresh();
 }

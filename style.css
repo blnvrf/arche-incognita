@@ -133,13 +133,13 @@ button:disabled { opacity: .4; cursor: default; }
 #lines, .nodes { position: absolute; width: 100%; height: 100%; inset: 0; pointer-events: none; overflow: visible; }
 .nodes { isolation: isolate; }
 .ring, .radial-guide { vector-effect: non-scaling-stroke; }
-#map-artwork { opacity: .112; }
+#map-artwork { opacity: .16; }
 .glow-center { stop-color: #242424; }
 .glow-mid { stop-color: #161616; }
 .glow-edge { stop-color: #0b0b0b; }
 #compass-gradient stop { stop-color: var(--map-stroke); }
 .radial-guide { stroke: url(#compass-gradient); stroke-width: .5; }
-.ring { fill: none; stroke: var(--map-color); stroke-opacity: .2; stroke-width: .55; stroke-dasharray: 14 7; }
+.ring { fill: none; stroke: var(--map-color); stroke-opacity: .1; stroke-width: .55; stroke-dasharray: 14 7; }
 .unconnected-ring { stroke-dasharray: 9 7; }
 .edge { fill: none; stroke: var(--map-border); stroke-width: 1.5; stroke-linejoin: round; opacity: 1; }
 .edge-shine { fill: none; stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
@@ -149,6 +149,15 @@ button:disabled { opacity: .4; cursor: default; }
 .edge.preview { stroke-dasharray: 6 5; }
 .edge.shortcut { stroke-dasharray: 5 4; }
 .map.linear[data-view="tree"] :is(#map-artwork, #glow-ellipse) { display: none; }
+.map.linear[data-view="tree"] .viewport::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("map-artwork.webp") center top / cover no-repeat;
+  opacity: .08;
+  filter: url(#artwork-grain);
+  pointer-events: none;
+}
 .map.linear .node:not(.anchor) .node-body { cursor: pointer; }
 .node { position: absolute; left: 0; top: 0; width: 185px; height: 63px; transform-origin: center; pointer-events: auto; user-select: none; }
 .node.anchor { width: 125px; height: 48px; }
