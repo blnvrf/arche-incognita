@@ -265,10 +265,11 @@ button:disabled { opacity: .4; cursor: default; }
 .leave-view { display: none; }
 .map[data-nested] .map-menu { display: none; }
 .map[data-nested] .leave-view {
-  display: block; max-width: min(420px, 52vw); padding: 2px 0; border: 0; background: none;
-  color: #fff; font: 400 11px/1.2 "Rethink Sans", sans-serif;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+  display: flex; align-items: center; gap: 5px; max-width: min(420px, 52vw); padding: 2px 0; border: 0; background: none;
+  color: #fff; font: 400 11px/1.2 "Rethink Sans", sans-serif; text-align: left;
 }
+.leave-mark { flex: none; width: 13px; height: 13px; }
+.leave-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map[data-nested] .leave-view:hover { color: var(--accent); }
 body.dive-in :is(.header, .workspace),
 body.dive-out :is(.header, .workspace) { transform-origin: center center; }
