@@ -435,18 +435,22 @@ function tone(ctx, { type = "sine", freq, to, peak, attack, release, delay = 0 }
   osc.stop(end + 0.02);
 }
 
-function noiseBurst(ctx, { from, to, q, peak, attack, release }) {
+function noiseBuffer(ctx) {
   if (!noiseCache || noiseCache.sampleRate !== ctx.sampleRate) {
     noiseCache = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = noiseCache.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
+  return noiseCache;
+}
+
+function noiseBurst(ctx, { from, to, q = 0.7, peak, attack, release, mode = "lowpass", delay = 0 }) {
   const src = ctx.createBufferSource();
-  src.buffer = noiseCache;
+  src.buffer = noiseBuffer(ctx);
   const filter = ctx.createBiquadFilter();
-  filter.type = "bandpass";
+  filter.type = mode;
   filter.Q.value = q;
-  const { gain, start, end } = shaped(ctx, { peak, attack, release });
+  const { gain, start, end } = shaped(ctx, { peak, attack, release, delay });
   filter.frequency.setValueAtTime(from, start);
   filter.frequency.exponentialRampToValueAtTime(to, end);
   src.connect(filter);
@@ -455,43 +459,91 @@ function noiseBurst(ctx, { from, to, q, peak, attack, release }) {
   src.stop(end + 0.02);
 }
 
-function soundHover() {
+function drum(ctx, { freq = 118, peak = 0.15, release = 0.11, delay = 0 }) {
+  tone(ctx, { type: "sine", freq, to: Math.max(42, freq * 0.4), peak, attack: 0.002, release, delay });
+  noiseBurst(ctx, {
+    from: 820, to: 180, q: 0.5, peak: peak * 0.42, attack: 0.001, release: 0.03, delay
+  });
+}
+
+function pluck(ctx, { freq, peak, decay = 0.2, delay = 0 }) {
+  const { gain, start, end } = shaped(ctx, { peak, attack: 0.002, release: decay, delay });
+  const period = 1 / freq;
+  const comb = ctx.createDelay(0.05);
+  comb.delayTime.setValueAtTime(period, start);
+  const damp = ctx.createBiquadFilter();
+  damp.type = "lowpass";
+  damp.frequency.setValueAtTime(1800, start);
+  const feedback = ctx.createGain();
+  const loop = Math.min(0.94, Math.pow(0.001, period / decay));
+  feedback.gain.setValueAtTime(loop, start);
+  feedback.gain.setValueAtTime(loop, Math.max(start, end - 0.03));
+  feedback.gain.linearRampToValueAtTime(0, end);
+  const excite = ctx.createBufferSource();
+  excite.buffer = noiseBuffer(ctx);
+  const burst = ctx.createGain();
+  burst.gain.setValueAtTime(0.85, start);
+  burst.gain.exponentialRampToValueAtTime(0.0001, start + 0.012);
+  excite.connect(burst);
+  burst.connect(damp);
+  damp.connect(comb);
+  comb.connect(feedback);
+  feedback.connect(damp);
+  comb.connect(gain);
+  excite.start(start);
+  excite.stop(start + 0.03);
+  tone(ctx, { type: "triangle", freq, peak: peak * 0.35, attack: 0.004, release: Math.min(0.12, decay), delay });
+  window.setTimeout(() => {
+    gain.disconnect();
+    comb.disconnect();
+    damp.disconnect();
+    feedback.disconnect();
+  }, (delay + decay + 0.08) * 1000);
+}
+
+function soundHover(base = 208) {
   const now = performance.now();
   if (now - hoverSoundAt < 55) return;
   hoverSoundAt = now;
   playSound((ctx) => {
-    const drift = 0.96 + Math.random() * 0.08;
-    noiseBurst(ctx, { from: 1900 * drift, to: 2600 * drift, q: 7, peak: 0.045, attack: 0.004, release: 0.03 });
-    tone(ctx, { freq: 1568 * drift, to: 1244 * drift, peak: 0.014, attack: 0.004, release: 0.045 });
+    const freq = base * (0.94 + Math.random() * 0.1);
+    tone(ctx, { type: "sine", freq, to: freq * 0.62, peak: 0.07, attack: 0.001, release: 0.045 });
+    noiseBurst(ctx, {
+      mode: "bandpass", from: freq * 3.4, to: freq * 2.1, q: 1.2,
+      peak: 0.055, attack: 0.001, release: 0.028
+    });
   });
 }
 
 function soundSelect() {
   playSound((ctx) => {
-    tone(ctx, { type: "triangle", freq: 311, to: 196, peak: 0.06, attack: 0.004, release: 0.11 });
-    tone(ctx, { freq: 622, to: 466, peak: 0.02, attack: 0.003, release: 0.05 });
+    drum(ctx, { freq: 128, peak: 0.16, release: 0.12 });
+    pluck(ctx, { freq: 196, peak: 0.055, decay: 0.16 });
   });
 }
 
 function soundCurrent() {
   playSound((ctx) => {
-    tone(ctx, { freq: 329.63, peak: 0.028, attack: 0.012, release: 0.28 });
-    tone(ctx, { freq: 659.25, peak: 0.05, attack: 0.01, release: 0.32 });
-    tone(ctx, { freq: 987.77, peak: 0.036, attack: 0.008, release: 0.36, delay: 0.09 });
+    drum(ctx, { freq: 96, peak: 0.17, release: 0.16 });
+    pluck(ctx, { freq: 146.83, peak: 0.06, decay: 0.36 });
+    pluck(ctx, { freq: 220, peak: 0.045, decay: 0.42, delay: 0.08 });
+    tone(ctx, { type: "triangle", freq: 146.83, peak: 0.028, attack: 0.04, release: 0.4 });
+    tone(ctx, { type: "sine", freq: 73.42, peak: 0.03, attack: 0.05, release: 0.42 });
+    tone(ctx, { type: "triangle", freq: 220, peak: 0.022, attack: 0.04, release: 0.38, delay: 0.08 });
   });
 }
 
 function soundDive(direction) {
   playSound((ctx) => {
     const inward = direction === "in";
+    drum(ctx, { freq: inward ? 86 : 72, peak: 0.16, release: 0.18 });
+    drum(ctx, { freq: inward ? 138 : 108, peak: 0.06, release: 0.09, delay: 0.1 });
     noiseBurst(ctx, {
-      from: inward ? 280 : 1700, to: inward ? 1900 : 220, q: 0.7,
-      peak: 0.05, attack: 0.02, release: 0.22
+      from: inward ? 200 : 680, to: inward ? 760 : 130, q: 0.45,
+      peak: 0.05, attack: 0.03, release: 0.24
     });
-    tone(ctx, {
-      freq: inward ? 246.94 : 698.46, to: inward ? 739.99 : 174.61,
-      peak: 0.032, attack: 0.015, release: 0.2
-    });
+    pluck(ctx, { freq: inward ? 98 : 196, peak: 0.04, decay: 0.28 });
+    pluck(ctx, { freq: inward ? 146.83 : 98, peak: 0.034, decay: 0.34, delay: 0.08 });
   });
 }
 
@@ -2057,6 +2109,7 @@ function fitCurrentPill() {
   const width = $("#header-actions").getBoundingClientRect().width;
   currentEventLabel.style.minWidth = width > 0 ? `${Math.ceil(width)}px` : "";
 }
+currentEventLabel.addEventListener("pointerenter", () => soundHover(152));
 currentEventLabel.addEventListener("click", () => {
   if (currentEventId != null) choose(currentEventId);
 });
