@@ -380,6 +380,121 @@ function nodeBlocker(tree, node) {
   return null;
 }
 
+let audioCtx = null;
+let audioMaster = null;
+let noiseCache = null;
+let hoverSoundAt = 0;
+
+function ensureAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) {
+    audioCtx = new Ctx();
+    audioMaster = audioCtx.createGain();
+    audioMaster.gain.value = 0.42;
+    audioMaster.connect(audioCtx.destination);
+  }
+  return audioCtx;
+}
+
+function playSound(build) {
+  const ctx = ensureAudio();
+  if (!ctx || document.hidden) return;
+  if (ctx.state === "running") {
+    build(ctx);
+    return;
+  }
+  if (!navigator.userActivation?.isActive) return;
+  ctx.resume().then(() => {
+    if (ctx.state === "running" && !document.hidden) build(ctx);
+  });
+}
+
+document.addEventListener("pointerdown", () => ensureAudio()?.resume(), { capture: true });
+document.addEventListener("keydown", () => ensureAudio()?.resume(), { capture: true });
+
+function shaped(ctx, { peak, attack, release, delay = 0 }) {
+  const gain = ctx.createGain();
+  const start = ctx.currentTime + delay;
+  const end = start + attack + release;
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(peak, start + Math.max(attack, 0.004));
+  gain.gain.exponentialRampToValueAtTime(0.0001, end);
+  gain.connect(audioMaster);
+  return { gain, start, end };
+}
+
+function tone(ctx, { type = "sine", freq, to, peak, attack, release, delay = 0 }) {
+  const osc = ctx.createOscillator();
+  const { gain, start, end } = shaped(ctx, { peak, attack, release, delay });
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, start);
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, end);
+  osc.connect(gain);
+  osc.start(start);
+  osc.stop(end + 0.02);
+}
+
+function noiseBurst(ctx, { from, to, q, peak, attack, release }) {
+  if (!noiseCache || noiseCache.sampleRate !== ctx.sampleRate) {
+    noiseCache = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noiseCache.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noiseCache;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = q;
+  const { gain, start, end } = shaped(ctx, { peak, attack, release });
+  filter.frequency.setValueAtTime(from, start);
+  filter.frequency.exponentialRampToValueAtTime(to, end);
+  src.connect(filter);
+  filter.connect(gain);
+  src.start(start, 0, attack + release);
+  src.stop(end + 0.02);
+}
+
+function soundHover() {
+  const now = performance.now();
+  if (now - hoverSoundAt < 55) return;
+  hoverSoundAt = now;
+  playSound((ctx) => {
+    const drift = 0.96 + Math.random() * 0.08;
+    noiseBurst(ctx, { from: 1900 * drift, to: 2600 * drift, q: 7, peak: 0.045, attack: 0.004, release: 0.03 });
+    tone(ctx, { freq: 1568 * drift, to: 1244 * drift, peak: 0.014, attack: 0.004, release: 0.045 });
+  });
+}
+
+function soundSelect() {
+  playSound((ctx) => {
+    tone(ctx, { type: "triangle", freq: 311, to: 196, peak: 0.06, attack: 0.004, release: 0.11 });
+    tone(ctx, { freq: 622, to: 466, peak: 0.02, attack: 0.003, release: 0.05 });
+  });
+}
+
+function soundCurrent() {
+  playSound((ctx) => {
+    tone(ctx, { freq: 329.63, peak: 0.028, attack: 0.012, release: 0.28 });
+    tone(ctx, { freq: 659.25, peak: 0.05, attack: 0.01, release: 0.32 });
+    tone(ctx, { freq: 987.77, peak: 0.036, attack: 0.008, release: 0.36, delay: 0.09 });
+  });
+}
+
+function soundDive(direction) {
+  playSound((ctx) => {
+    const inward = direction === "in";
+    noiseBurst(ctx, {
+      from: inward ? 280 : 1700, to: inward ? 1900 : 220, q: 0.7,
+      peak: 0.05, attack: 0.02, release: 0.22
+    });
+    tone(ctx, {
+      freq: inward ? 246.94 : 698.46, to: inward ? 739.99 : 174.61,
+      peak: 0.032, attack: 0.015, release: 0.2
+    });
+  });
+}
+
 function dive(direction, swap) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     swap();
@@ -854,6 +969,10 @@ function makeCard(node, blocker, hasBranch) {
   card.classList.toggle("locked", !!blocker);
   card.classList.toggle("has-branch", hasBranch);
   if (node.id === ROOT && insideTree()) card.classList.add("inner-root");
+  card.addEventListener("pointerenter", () => {
+    if (gesture || pinch) return;
+    soundHover();
+  });
   const body = button("", "node-body", () => {
     if (suppressClick) return;
     if (connectionSource) {
@@ -1350,6 +1469,7 @@ function refresh() {
 
 function enterInner(node) {
   if (!node || node.id === ROOT || diveLock) return;
+  soundDive("in");
   dive("in", () => {
     const created = !node.inner;
     node.inner ??= { nodes: [], edges: [] };
@@ -1372,6 +1492,7 @@ function enterInner(node) {
 
 function leaveView() {
   if (!insideTree() || diveLock) return;
+  soundDive("out");
   dive("out", () => {
     const id = treePath.pop() ?? null;
     graph = insideTree() ? parentOfView().inner : displayedGraph();
@@ -1391,6 +1512,7 @@ function leaveView() {
 function choose(id) {
   const node = getNode(id);
   if (!node) return;
+  soundSelect();
   const hiddenEvent = isHiddenFromMap(node);
   if (!hiddenEvent) revealBranch(id);
   selected = id;
@@ -1845,7 +1967,9 @@ function activeTimer() {
 
 function setCurrent(node) {
   if (activeTimer() || node.complete || taskBlocker(node)) return;
-  graph.current = graph.current === node.id ? null : node.id;
+  const on = graph.current !== node.id;
+  graph.current = on ? node.id : null;
+  if (on) soundCurrent();
   changed();
   refresh();
 }
